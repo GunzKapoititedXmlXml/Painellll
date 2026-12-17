@@ -63,13 +63,12 @@ jobs:
         run: |
           set -euo pipefail
           arduino-cli config init
-          arduino-cli config set library.enable_unsafe_install true
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
 
-          # Install library langsung dari repo GitHub (butuh enable_unsafe_install)
-          arduino-cli lib install --git-url https://github.com/ESP32Async/ESPAsyncWebServer.git#3.6.0
-          arduino-cli lib install --git-url https://github.com/ESP32Async/AsyncTCP.git#3.3.2
+          # Install dari registry (bukan git-url), ini yang berhasil sebelumnya
+          arduino-cli lib install 'ESPAsyncWebServer'
+          arduino-cli lib install 'AsyncTCP'
           arduino-cli lib install 'ArduinoJson@6.21.5'
 
       - name: Compile ESP32-C3
