@@ -454,8 +454,7 @@ std::vector<PortalSession> portalSessions;
 bool portalSessionActive(AsyncWebServerRequest *r, bool touch = true) {
   const String ip = r->client()->remoteIP().toString();
   const uint32_t now = millis();
-  const uint64_t nowEpoch = vouchers.remaining;
-  (void)nowEpoch;
+
   for (auto it = portalSessions.begin(); it != portalSessions.end();) {
     uint64_t expires = 0;
     bool valid = vouchers.isActiveCode(it->voucherCode, expires);
@@ -466,6 +465,7 @@ bool portalSessionActive(AsyncWebServerRequest *r, bool touch = true) {
       ++it;
     }
   }
+
   for (auto &session : portalSessions) {
     if (session.ip == ip) {
       uint64_t expires = 0;
@@ -473,17 +473,6 @@ bool portalSessionActive(AsyncWebServerRequest *r, bool touch = true) {
         if (touch) session.lastSeen = now;
         return true;
       }
-    }
-  }
-  return false;
-}
-
-bool portalHasActiveVoucher(AsyncWebServerRequest *r) {
-  const String ip = r->client()->remoteIP().toString();
-  for (auto &session : portalSessions) {
-    if (session.ip == ip) {
-      uint64_t expires = 0;
-      if (vouchers.isActiveCode(session.voucherCode, expires)) return true;
     }
   }
   return false;
