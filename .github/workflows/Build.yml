@@ -32,7 +32,6 @@ jobs:
             SEARCH_ROOT="."
           fi
 
-          # Cari file .ino utama
           SKETCH="$(find "${SEARCH_ROOT}" -type f -name '*.ino' -print -quit)"
           if [ -z "${SKETCH}" ]; then
             echo "No .ino source found"
@@ -43,7 +42,6 @@ jobs:
           SKETCH_BASENAME="$(basename "${SKETCH}" .ino)"
           DIR_BASENAME="$(basename "${SKETCH_DIR}")"
 
-          # arduino-cli mewajibkan nama folder == nama file .ino
           if [ "${SKETCH_BASENAME}" != "${DIR_BASENAME}" ]; then
             echo "Renaming ${SKETCH} -> ${SKETCH_DIR}/${DIR_BASENAME}.ino"
             mv "${SKETCH}" "${SKETCH_DIR}/${DIR_BASENAME}.ino"
@@ -67,8 +65,10 @@ jobs:
           arduino-cli config init
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
-          arduino-cli lib install 'ESPAsyncWebServer'
-          arduino-cli lib install 'AsyncTCP'
+
+          # Gunakan library ESP32Async yang kompatibel dengan Core ESP32 3.x
+          arduino-cli lib install 'ESPAsyncWebServer@3.6.0'
+          arduino-cli lib install 'AsyncTCP@3.3.2'
           arduino-cli lib install 'ArduinoJson@6.21.5'
 
       - name: Compile ESP32-C3
