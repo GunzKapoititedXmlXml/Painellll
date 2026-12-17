@@ -20,15 +20,20 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
           sudo mv bin/arduino-cli /usr/local/bin/
 
-      - name: Install ESP32 board support
+      - name: Install ESP32 board support (Core 3.x untuk NAPT)
         run: |
           arduino-cli core update-index --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
           arduino-cli core install esp32:esp32@3.3.4 --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
 
-      - name: Install required libraries
+      - name: Install required libraries (kompatibel ESP32 Core 3.x)
         run: |
-          arduino-cli lib install "ESPAsyncWebServer"
-          arduino-cli lib install "AsyncTCP"
+          # Hapus library bawaan lama jika ada konflik
+          rm -rf ~/Arduino/libraries/ESPAsyncWebServer ~/Arduino/libraries/AsyncTCP ~/Arduino/libraries/ESPAsyncTCP
+          # Install AsyncTCP dari ESP32Async (fork kompatibel Core 3.x)
+          arduino-cli lib install --git-url https://github.com/ESP32Async/AsyncTCP.git
+          # Install ESPAsyncWebServer dari ESP32Async (fork yang mendukung Core 3.x)
+          arduino-cli lib install --git-url https://github.com/ESP32Async/ESPAsyncWebServer.git
+          # ArduinoJson tetap dari library manager
           arduino-cli lib install "ArduinoJson"
 
       - name: Auto-detect semua file .ino & siapkan folder sketsa
