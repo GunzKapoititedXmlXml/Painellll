@@ -13,72 +13,155 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Detect and extract project ZIP (if present)
+      - name: Detect sketch and prepare folder
         id: source
         shell: bash
         run: |
           set -euo pipefail
-          rm -rf extracted
-          mkdir -p extracted
 
-          ZIP_FILE="$(find . -maxdepth 1 -type f -name '*.zip' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2- || true)"
+          echo "=== Repo tree ==="
+          find . -maxdepth 3 -type f -not -path './.git/*' | sort || true
 
-          if [ -n "${ZIP_FILE}" ]; then
-            echo "Using newest archive: ${ZIP_FILE}"
-            # Toleransi warning unzip (misal ucsize/csize mismatch) agar tidak exit 1
-            unzip -o "${ZIP_FILE}" -d ./extracted || true
-            SEARCH_ROOT="./extracted"
-          else
-            echo "No root ZIP found; using repository root source."
-            SEARCH_ROOT="."
-          fi
-
-          # Cari file .ino utama
-          SKETCH="$(find "${SEARCH_ROOT}" -type f -name '*.ino' -print -quit)"
-          if [ -z "${SKETCH}" ]; then
-            echo "No .ino source found"
+          INO_LIST="$(find . -maxdepth 1 -type f -name '*.ino' | sort)"
+          if [ -z "${INO_LIST}" ]; then
+            echo "ERROR: No .ino found at repository root."
             exit 1
           fi
 
-          SKETCH_DIR="$(dirname "${SKETCH}")"
-          SKETCH_BASENAME="$(basename "${SKETCH}" .ino)"
-          DIR_BASENAME="$(basename "${SKETCH_DIR}")"
+          echo "=== Found .ino at root ==="
+          echo "${INO_LIST}"
 
-          # arduino-cli mewajibkan nama folder == nama file .ino
-          if [ "${SKETCH_BASENAME}" != "${DIR_BASENAME}" ]; then
-            echo "Renaming ${SKETCH} -> ${SKETCH_DIR}/${DIR_BASENAME}.ino"
-            mv "${SKETCH}" "${SKETCH_DIR}/${DIR_BASENAME}.ino"
+          SKETCH=""
+          BEST_SIZE=0
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            sz=$(stat -c%s "$f")
+            if [ "$sz" -gt "$BEST_SIZE" ]; then
+              BEST_SIZE=$sz
+              SKETCH="$f"
+            fi
+          done <<< "${INO_LIST}"
+
+          echo "Selected main sketch: ${SKETCH} (size ${BEST_SIZE})"
+
+          SKETCH_BASENAME="$(basename "${SKETCH}" .ino)"
+          SKETCH_DIR="./${SKETCH_BASENAME}"
+
+          mkdir -p "${SKETCH_DIR}"
+
+          shopt -s nullglob
+          for f in *.ino *.h *.hpp *.cpp *.c; do
+            [ -f "$f" ] || continue
+            mv "$f" "${SKETCH_DIR}/"
+          done
+          shopt -u nullglob
+
+          if [ -d "./data" ]; then
+            echo "Moving data/ into sketch folder"
+            mv ./data "${SKETCH_DIR}/data"
+          fi
+
+          if [ "${SKETCH_BASENAME}" != "$(basename "${SKETCH_DIR}")" ]; then
+            :
           fi
 
           echo "SKETCH_DIR=${SKETCH_DIR}" >> "$GITHUB_ENV"
-          echo "Extracted tree:"
-          ls -R ./extracted || true
-          echo "Selected sketch directory: ${SKETCH_DIR}"
-          echo "Final sketch contents:"
+          echo "SKETCH_PATH=${SKETCH_DIR}/${SKETCH_BASENAME}.ino" >> "$GITHUB_ENV"
+
+          echo "=== Final sketch directory ==="
           ls -la "${SKETCH_DIR}"
 
       - name: Setup Arduino CLI
         uses: arduino/setup-arduino-cli@v2
 
-      - name: Install ESP32 core and libraries
+      - name: Install ESP32 core
         shell: bash
         run: |
           set -euo pipefail
           arduino-cli config init
+          arduino-cli config set library.enable_unsafe_install true
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
+          echo "=== Core installed ==="
+          arduino-cli core list
 
-          # Install library dari registry
-          arduino-cli lib install 'ESPAsyncWebServer'
-          arduino-cli lib install 'AsyncTCP'
-          arduino-cli lib install 'ArduinoJson@6.21.5'
+      - name: Detect required libraries from sketch includes
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Scanning includes in ${SKETCH_DIR} ..."
 
-          # Pastikan pakai fork ESP32Async yang kompatibel Core ESP32 3.x
-          rm -rf ~/Arduino/libraries/ESPAsyncWebServer
-          rm -rf ~/Arduino/libraries/AsyncTCP
-          arduino-cli config set library.enable_unsafe_install true
-          arduino-cli lib install --git-url https://github.com/ESP32Async/ESPAsyncWebServer.git
-          arduino-cli lib install --git-url https://github.com/ESP32Async/AsyncTCP.git
+          grep -rhoE '^\s*#\s*include\s*[<"][^>"]+[>"]' "${SKETCH_DIR}" \
+            --include='*.ino' --include='*.h' --include='*.hpp' --include='*.cpp' --include='*.c' \
+            | sed -E 's/^\s*#\s*include\s*[<"]([^>"]+)[>"]/\1/' \
+            | sort -u > /tmp/all_includes.txt
+
+          echo "=== All includes ==="
+          cat /tmp/all_includes.txt
+
+          SKIP_REGEX='^(Arduino\.h|WiFi\.h|WiFiClient\.h|WiFiClientSecure\.h|WiFiUdp\.h|WiFiMulti\.h|IPAddress\.h|Update\.h|Preferences\.h|DNSServer\.h|WebServer\.h|WebServerSecure\.h|LittleFS\.h|FS\.h|SPI\.h|SPIFFS\.h|SD\.h|EEPROM\.h|Wire\.h|HardwareSerial\.h|SoftwareSerial\.h|BluetoothSerial\.h|BLE.*\.h|esp_.*\.h|esp_.*\.hpp|soc/.*|driver/.*|hal/.*|freertos/.*|rom/.*|sys/.*|machine/.*|time\.h|std.*|stdio\.h|stdlib\.h|string\.h|math\.h|float\.h|inttypes\.h|ctype\.h|errno\.h|limits\.h|stdint\.h|stddef\.h|stdbool\.h|stdarg\.h|assert\.h|pgmspace\.h|avr/.*|util/.*|functional|vector|map|set|algorithm|iterator|memory|array|deque|list|queue|stack|tuple|utility|type_traits|numeric|new|cstdint|cstdio|cstdlib|cstring|cmath|cctype|climits|cerrno|cassert|cstdarg|ctime|chrono|thread|mutex|atomic|bitset|sstream|iostream|fstream|iomanip|ostream|istream|streambuf|locale|codecvt|regex|random|complex|valarray|exception|stdexcept|typeinfo|typeindex|initializer_list|unordered_map|unordered_set|forward_list|ratio|scoped_allocator|system_error|cfenv|cfloat|cinttypes|clocale|csetjmp|csignal|cuchar|cwchar|cwctype|ciso646|ccomplex|ctgmath|cstdalign|cstdbool|string_view|optional|variant|any|filesystem|charconv|execution|bit|compare|concepts|coroutine|numbers|ranges|span|source_location|stop_token|syncstream|version)\b'
+
+          RAW_LIBS="$(grep -vE "^(${SKIP_REGEX})" /tmp/all_includes.txt || true)"
+
+          echo "=== Candidate library headers ==="
+          echo "${RAW_LIBS}"
+
+          : > /tmp/libs_to_install.txt
+          while IFS= read -r hdr; do
+            [ -z "$hdr" ] && continue
+            base="$(basename "$hdr" .h)"
+            base="$(basename "$base" .hpp)"
+            case "$base" in
+              ESPAsyncWebServer) echo "ESPAsyncWebServer" >> /tmp/libs_to_install.txt ;;
+              ESPAsyncTCP)       echo "ESPAsyncTCP" >> /tmp/libs_to_install.txt ;;
+              AsyncTCP)          echo "AsyncTCP" >> /tmp/libs_to_install.txt ;;
+              ArduinoJson)       echo "ArduinoJson" >> /tmp/libs_to_install.txt ;;
+              AsyncWebServer)    echo "ESPAsyncWebServer" >> /tmp/libs_to_install.txt ;;
+              *)                 echo "$base" >> /tmp/libs_to_install.txt ;;
+            esac
+          done <<< "${RAW_LIBS}"
+
+          sort -u -o /tmp/libs_to_install.txt /tmp/libs_to_install.txt
+
+          echo "=== Libraries to install ==="
+          cat /tmp/libs_to_install.txt || true
+
+          LIBS="$(tr '\n' ' ' < /tmp/libs_to_install.txt)"
+          echo "LIBS=${LIBS}" >> "$GITHUB_ENV"
+
+      - name: Install required libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Installing: ${LIBS:-<none>}"
+          if [ -z "${LIBS:-}" ]; then
+            echo "No external libraries detected."
+            exit 0
+          fi
+          for lib in ${LIBS}; do
+            echo ">>> Trying registry install for: ${lib}"
+            if arduino-cli lib install "${lib}" 2>&1; then
+              echo "    OK registry: ${lib}"
+              continue
+            fi
+            echo "    Registry install failed for ${lib}, trying git fallback..."
+            case "${lib}" in
+              ESPAsyncWebServer)
+                arduino-cli lib install --git-url https://github.com/ESP32Async/ESPAsyncWebServer.git && continue
+                ;;
+              AsyncTCP)
+                arduino-cli lib install --git-url https://github.com/ESP32Async/AsyncTCP.git && continue
+                ;;
+              ESPAsyncTCP)
+                arduino-cli lib install --git-url https://github.com/me-no-dev/ESPAsyncTCP.git && continue
+                ;;
+            esac
+            echo "WARNING: could not install library ${lib}"
+          done
+
+          echo "=== Installed libraries ==="
+          arduino-cli lib list
 
       - name: Compile ESP32-C3
         shell: bash
@@ -103,6 +186,12 @@ jobs:
           else
             echo 'No LittleFS data files; runtime creates an empty voucher database.'
           fi
+
+      - name: List build artifacts
+        shell: bash
+        run: |
+          echo "=== Build artifacts ==="
+          find ./build -type f -printf '%s %p\n' | sort -nr || true
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
