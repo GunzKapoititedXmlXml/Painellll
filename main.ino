@@ -85,7 +85,7 @@ public:
   bool activate(const String &code, String &message);
   bool removeUsed(const String &code);
   void purgeExpired();
-  String toJson() const;
+  void fillJson(JsonArray arr) const;
   uint64_t remaining(const Voucher &v) const;
   bool isActiveCode(const String &code, uint64_t &expiresAt) const;
   const std::vector<Voucher>& all() const { return vouchers; }
@@ -341,9 +341,7 @@ bool VoucherManager::isActiveCode(const String &code, uint64_t &expiresAt) const
   return false;
 }
 
-String VoucherManager::toJson() const {
-  DynamicJsonDocument doc(65536);
-  JsonArray arr = doc.to<JsonArray>();
+void VoucherManager::fillJson(JsonArray arr) const {
   for (const auto &v : vouchers) {
     JsonObject o = arr.createNestedObject();
     o["code"] = v.code;
@@ -354,9 +352,6 @@ String VoucherManager::toJson() const {
     o["expiresAt"] = v.expiresAt;
     o["remaining"] = remaining(v);
   }
-  String out;
-  serializeJson(doc, out);
-  return out;
 }
 
 void WifiManager::begin(DNSServer &dns) {
@@ -613,10 +608,8 @@ void setupRoutes() {
     d["ssid"] = WiFi.SSID();
     d["ip"] = WiFi.localIP().toString();
     d["napt"] = wifiManager.naptEnabled();
-    String v = vouchers.toJson();
-    DynamicJsonDocument vd(65536);
-    deserializeJson(vd, v);
-    d["vouchers"] = vd.as<JsonArray>();
+    JsonArray arr = d.createNestedArray("vouchers");
+    vouchers.fillJson(arr);
     String out;
     serializeJson(d, out);
     json(r, out);
