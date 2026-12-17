@@ -534,7 +534,6 @@ void setup() {
   if (apPass.length() > 0 && apPass.length() < 8) apPass = "";
 
   WiFi.persistent(false);
-  WiFi.setAutoConnect(false);
   WiFi.setAutoReconnect(false);
   WiFi.disconnect(true);
 
