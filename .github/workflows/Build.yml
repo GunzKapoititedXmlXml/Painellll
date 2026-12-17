@@ -25,13 +25,15 @@ jobs:
 
           if [ -n "${ZIP_FILE}" ]; then
             echo "Using newest archive: ${ZIP_FILE}"
-            unzip -o "${ZIP_FILE}" -d ./extracted
+            # Toleransi warning unzip (misal ucsize/csize mismatch) agar tidak exit 1
+            unzip -o "${ZIP_FILE}" -d ./extracted || true
             SEARCH_ROOT="./extracted"
           else
             echo "No root ZIP found; using repository root source."
             SEARCH_ROOT="."
           fi
 
+          # Cari file .ino utama
           SKETCH="$(find "${SEARCH_ROOT}" -type f -name '*.ino' -print -quit)"
           if [ -z "${SKETCH}" ]; then
             echo "No .ino source found"
@@ -42,6 +44,7 @@ jobs:
           SKETCH_BASENAME="$(basename "${SKETCH}" .ino)"
           DIR_BASENAME="$(basename "${SKETCH_DIR}")"
 
+          # arduino-cli mewajibkan nama folder == nama file .ino
           if [ "${SKETCH_BASENAME}" != "${DIR_BASENAME}" ]; then
             echo "Renaming ${SKETCH} -> ${SKETCH_DIR}/${DIR_BASENAME}.ino"
             mv "${SKETCH}" "${SKETCH_DIR}/${DIR_BASENAME}.ino"
@@ -50,6 +53,9 @@ jobs:
           echo "SKETCH_DIR=${SKETCH_DIR}" >> "$GITHUB_ENV"
           echo "Extracted tree:"
           ls -R ./extracted || true
+          echo "Selected sketch directory: ${SKETCH_DIR}"
+          echo "Final sketch contents:"
+          ls -la "${SKETCH_DIR}"
 
       - name: Setup Arduino CLI
         uses: arduino/setup-arduino-cli@v2
@@ -62,16 +68,14 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
 
-          # Install library versi ESP32Async (kompatibel Core 3.x)
+          # Install library dari registry
           arduino-cli lib install 'ESPAsyncWebServer'
           arduino-cli lib install 'AsyncTCP'
           arduino-cli lib install 'ArduinoJson@6.21.5'
 
-          # Hapus library lama jika ada yang tidak kompatibel
+          # Pastikan pakai fork ESP32Async yang kompatibel Core ESP32 3.x
           rm -rf ~/Arduino/libraries/ESPAsyncWebServer
           rm -rf ~/Arduino/libraries/AsyncTCP
-
-          # Install ulang dari repo ESP32Async via git (safe install)
           arduino-cli config set library.enable_unsafe_install true
           arduino-cli lib install --git-url https://github.com/ESP32Async/ESPAsyncWebServer.git
           arduino-cli lib install --git-url https://github.com/ESP32Async/AsyncTCP.git
