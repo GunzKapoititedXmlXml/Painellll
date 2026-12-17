@@ -20,7 +20,7 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
           sudo mv bin/arduino-cli /usr/local/bin/
 
-      - name: Install ESP32 board support (Core 3.x untuk NAPT)
+      - name: Install ESP32 board support
         run: |
           arduino-cli core update-index --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
           arduino-cli core install esp32:esp32@3.3.4 --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
@@ -51,11 +51,6 @@ jobs:
           echo "File .ino pertama: $FIRST_INO"
           echo "Folder asal: $FIRST_DIR"
           echo "Nama dasar .ino: $INO_BASENAME"
-
-          # Arduino CLI mensyaratkan nama folder == nama file .ino utama.
-          # Jika sudah sesuai, pakai langsung. Jika belum (misal di root repo),
-          # buat folder sementara dengan nama sesuai file .ino dan copy isinya.
-          EXPECTED_DIR="$FIRST_DIR/$INO_BASENAME"
 
           if [ "$(basename "$FIRST_DIR")" = "$INO_BASENAME" ]; then
             echo "Folder sudah sesuai aturan Arduino: $FIRST_DIR"
