@@ -526,11 +526,9 @@ void setupRoutes() {
   });
 
   auto connectivityCheck = [](AsyncWebServerRequest *r) {
-    if (portalSessionActive(r)) {
-      AsyncWebServerResponse *res = r->beginResponse(204, "text/plain", "");
-      res->addHeader("Cache-Control", "no-store");
-      r->send(res);
-    } else redirectPortal(r);
+    AsyncWebServerResponse *res = r->beginResponse(204, "text/plain", "");
+    res->addHeader("Cache-Control", "no-store");
+    r->send(res);
   };
   server.on("/generate_204", HTTP_GET, connectivityCheck);
   server.on("/gen_204", HTTP_GET, connectivityCheck);
