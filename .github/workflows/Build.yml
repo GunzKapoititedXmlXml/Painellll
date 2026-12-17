@@ -66,9 +66,9 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
 
-          # Gunakan library ESP32Async yang kompatibel dengan Core ESP32 3.x
-          arduino-cli lib install 'ESPAsyncWebServer@3.6.0'
-          arduino-cli lib install 'AsyncTCP@3.3.2'
+          # Install library langsung dari repo GitHub karena nama di Library Manager tidak sesuai
+          arduino-cli lib install --git-url https://github.com/ESP32Async/ESPAsyncWebServer.git#3.6.0
+          arduino-cli lib install --git-url https://github.com/ESP32Async/AsyncTCP.git#3.3.2
           arduino-cli lib install 'ArduinoJson@6.21.5'
 
       - name: Compile ESP32-C3
