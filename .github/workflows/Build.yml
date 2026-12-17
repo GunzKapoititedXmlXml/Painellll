@@ -61,10 +61,6 @@ jobs:
             mv ./data "${SKETCH_DIR}/data"
           fi
 
-          if [ "${SKETCH_BASENAME}" != "$(basename "${SKETCH_DIR}")" ]; then
-            :
-          fi
-
           echo "SKETCH_DIR=${SKETCH_DIR}" >> "$GITHUB_ENV"
           echo "SKETCH_PATH=${SKETCH_DIR}/${SKETCH_BASENAME}.ino" >> "$GITHUB_ENV"
 
@@ -113,12 +109,21 @@ jobs:
             base="$(basename "$hdr" .h)"
             base="$(basename "$base" .hpp)"
             case "$base" in
-              ESPAsyncWebServer) echo "ESPAsyncWebServer" >> /tmp/libs_to_install.txt ;;
-              ESPAsyncTCP)       echo "ESPAsyncTCP" >> /tmp/libs_to_install.txt ;;
-              AsyncTCP)          echo "AsyncTCP" >> /tmp/libs_to_install.txt ;;
-              ArduinoJson)       echo "ArduinoJson" >> /tmp/libs_to_install.txt ;;
-              AsyncWebServer)    echo "ESPAsyncWebServer" >> /tmp/libs_to_install.txt ;;
-              *)                 echo "$base" >> /tmp/libs_to_install.txt ;;
+              ESPAsyncWebServer|AsyncWebServer)
+                echo "GIT:https://github.com/ESP32Async/ESPAsyncWebServer.git" >> /tmp/libs_to_install.txt
+                ;;
+              AsyncTCP)
+                echo "GIT:https://github.com/ESP32Async/AsyncTCP.git" >> /tmp/libs_to_install.txt
+                ;;
+              ESPAsyncTCP)
+                echo "GIT:https://github.com/me-no-dev/ESPAsyncTCP.git" >> /tmp/libs_to_install.txt
+                ;;
+              ArduinoJson)
+                echo "REG:ArduinoJson@6.21.5" >> /tmp/libs_to_install.txt
+                ;;
+              *)
+                echo "REG:$base" >> /tmp/libs_to_install.txt
+                ;;
             esac
           done <<< "${RAW_LIBS}"
 
@@ -130,6 +135,18 @@ jobs:
           LIBS="$(tr '\n' ' ' < /tmp/libs_to_install.txt)"
           echo "LIBS=${LIBS}" >> "$GITHUB_ENV"
 
+      - name: Clean old conflicting libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf ~/Arduino/libraries/ESPAsyncWebServer
+          rm -rf ~/Arduino/libraries/AsyncTCP
+          rm -rf ~/Arduino/libraries/ESPAsyncTCP
+          rm -rf ~/Arduino/libraries/ESPAsyncWebServer-master
+          rm -rf ~/Arduino/libraries/AsyncTCP-master
+          rm -rf ~/Arduino/libraries/ArduinoJson
+          echo "Old libraries cleaned."
+
       - name: Install required libraries
         shell: bash
         run: |
@@ -140,24 +157,18 @@ jobs:
             exit 0
           fi
           for lib in ${LIBS}; do
-            echo ">>> Trying registry install for: ${lib}"
-            if arduino-cli lib install "${lib}" 2>&1; then
-              echo "    OK registry: ${lib}"
-              continue
+            if [[ "$lib" == GIT:* ]]; then
+              url="${lib#GIT:}"
+              echo ">>> Git install: ${url}"
+              arduino-cli lib install --git-url "${url}" || echo "WARNING: git install failed: ${url}"
+            elif [[ "$lib" == REG:* ]]; then
+              name="${lib#REG:}"
+              echo ">>> Registry install: ${name}"
+              arduino-cli lib install "${name}" || echo "WARNING: registry install failed: ${name}"
+            else
+              echo ">>> Registry install (fallback): ${lib}"
+              arduino-cli lib install "${lib}" || echo "WARNING: registry install failed: ${lib}"
             fi
-            echo "    Registry install failed for ${lib}, trying git fallback..."
-            case "${lib}" in
-              ESPAsyncWebServer)
-                arduino-cli lib install --git-url https://github.com/ESP32Async/ESPAsyncWebServer.git && continue
-                ;;
-              AsyncTCP)
-                arduino-cli lib install --git-url https://github.com/ESP32Async/AsyncTCP.git && continue
-                ;;
-              ESPAsyncTCP)
-                arduino-cli lib install --git-url https://github.com/me-no-dev/ESPAsyncTCP.git && continue
-                ;;
-            esac
-            echo "WARNING: could not install library ${lib}"
           done
 
           echo "=== Installed libraries ==="
