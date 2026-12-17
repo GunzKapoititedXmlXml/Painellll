@@ -30,42 +30,48 @@ jobs:
           arduino-cli lib install "ESPAsyncWebServer"
           arduino-cli lib install "AsyncTCP"
           arduino-cli lib install "ArduinoJson"
-          arduino-cli lib install "DNSServer"
-          arduino-cli lib install "Preferences"
-          arduino-cli lib install "LittleFS"
 
-      - name: Auto-detect semua file .ino
+      - name: Auto-detect semua file .ino & siapkan folder sketsa
         id: detect
         run: |
-          echo "=== Scan semua .ino di repo ==="
+          echo "=== Mencari semua file .ino ==="
           INO_FILES=$(find . -type f -name "*.ino" -not -path "./.git/*" | sort)
 
           if [ -z "$INO_FILES" ]; then
-            echo "::error::Tidak ada file .ino ditemukan!"
+            echo "::error::Tidak ada file .ino ditemukan di repositori!"
             exit 1
           fi
 
           echo "$INO_FILES"
 
-          # Ambil folder pertama yang berisi .ino
-          SKETCH_DIR=$(echo "$INO_FILES" | head -n 1 | xargs dirname)
-          echo "sketch_dir=$SKETCH_DIR" >> $GITHUB_OUTPUT
-          echo "Folder sketsa: $SKETCH_DIR"
+          FIRST_INO=$(echo "$INO_FILES" | head -n 1)
+          FIRST_DIR=$(dirname "$FIRST_INO")
+          INO_BASENAME=$(basename "$FIRST_INO" .ino)
 
-      - name: Compile firmware (auto-detect nama .ino)
-        run: |
-          SKETCH_DIR="${{ steps.detect.outputs.sketch_dir }}"
+          echo "File .ino pertama: $FIRST_INO"
+          echo "Folder asal: $FIRST_DIR"
+          echo "Nama dasar .ino: $INO_BASENAME"
 
-          # Cari file .ino utama di folder tsb (apapun namanya)
-          MAIN_INO=$(find "$SKETCH_DIR" -maxdepth 1 -type f -name "*.ino" | head -n 1)
+          # Arduino CLI mensyaratkan nama folder == nama file .ino utama.
+          # Jika sudah sesuai, pakai langsung. Jika belum (misal di root repo),
+          # buat folder sementara dengan nama sesuai file .ino dan copy isinya.
+          EXPECTED_DIR="$FIRST_DIR/$INO_BASENAME"
 
-          if [ -z "$MAIN_INO" ]; then
-            echo "::error::Tidak ada .ino di $SKETCH_DIR"
-            exit 1
+          if [ "$(basename "$FIRST_DIR")" = "$INO_BASENAME" ]; then
+            echo "Folder sudah sesuai aturan Arduino: $FIRST_DIR"
+            echo "sketch_dir=$FIRST_DIR" >> $GITHUB_OUTPUT
+          else
+            echo "Menyalin sketsa ke folder sementara: /tmp/sketch/$INO_BASENAME"
+            mkdir -p "/tmp/sketch/$INO_BASENAME"
+            cp -r "$FIRST_DIR"/. "/tmp/sketch/$INO_BASENAME"/
+            echo "sketch_dir=/tmp/sketch/$INO_BASENAME" >> $GITHUB_OUTPUT
           fi
 
-          echo "Main .ino: $MAIN_INO"
+      - name: Compile firmware
+        run: |
+          SKETCH_DIR="${{ steps.detect.outputs.sketch_dir }}"
           echo "Compiling folder: $SKETCH_DIR"
+          ls -la "$SKETCH_DIR"
 
           arduino-cli compile \
             --fqbn esp32:esp32:esp32c3:PartitionScheme=default \
