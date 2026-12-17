@@ -1,4 +1,5 @@
 name: Build ESP32-C3 firmware
+
 on:
   push:
     branches: [main, master]
@@ -11,31 +12,54 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Detect and extract project ZIP (if present)
         id: source
         shell: bash
         run: |
           set -euo pipefail
+          rm -rf extracted
           mkdir -p extracted
+
           ZIP_FILE="$(find . -maxdepth 1 -type f -name '*.zip' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2- || true)"
+
           if [ -n "${ZIP_FILE}" ]; then
             echo "Using newest archive: ${ZIP_FILE}"
             unzip -o "${ZIP_FILE}" -d ./extracted
-            SKETCH="$(find ./extracted -type f -name '*.ino' -print -quit)"
-            if [ -z "${SKETCH}" ]; then echo 'No .ino found in extracted archive'; exit 1; fi
-            SKETCH_DIR="$(dirname "${SKETCH}")"
+            SEARCH_ROOT="./extracted"
           else
-            echo 'No root ZIP found; using repository root source.'
-            SKETCH="$(find . -maxdepth 2 -type f -name '*.ino' -print -quit)"
-            if [ -z "${SKETCH}" ]; then echo 'No .ino source found'; exit 1; fi
-            SKETCH_DIR="$(dirname "${SKETCH}")"
+            echo "No root ZIP found; using repository root source."
+            SEARCH_ROOT="."
           fi
+
+          # Cari file .ino utama
+          SKETCH="$(find "${SEARCH_ROOT}" -type f -name '*.ino' -print -quit)"
+          if [ -z "${SKETCH}" ]; then
+            echo "No .ino source found"
+            exit 1
+          fi
+
+          SKETCH_DIR="$(dirname "${SKETCH}")"
+          SKETCH_BASENAME="$(basename "${SKETCH}" .ino)"
+          DIR_BASENAME="$(basename "${SKETCH_DIR}")"
+
+          # arduino-cli mewajibkan nama folder == nama file .ino
+          if [ "${SKETCH_BASENAME}" != "${DIR_BASENAME}" ]; then
+            echo "Renaming ${SKETCH} -> ${SKETCH_DIR}/${DIR_BASENAME}.ino"
+            mv "${SKETCH}" "${SKETCH_DIR}/${DIR_BASENAME}.ino"
+          fi
+
           echo "SKETCH_DIR=${SKETCH_DIR}" >> "$GITHUB_ENV"
-          echo 'Extracted tree:'
+
+          echo "Extracted tree:"
           ls -R ./extracted || true
           echo "Selected sketch directory: ${SKETCH_DIR}"
+          echo "Final sketch contents:"
+          ls -la "${SKETCH_DIR}"
+
       - name: Setup Arduino CLI
         uses: arduino/setup-arduino-cli@v2
+
       - name: Install ESP32 core and libraries
         shell: bash
         run: |
@@ -46,11 +70,15 @@ jobs:
           arduino-cli lib install 'ESPAsyncWebServer'
           arduino-cli lib install 'AsyncTCP'
           arduino-cli lib install 'ArduinoJson@6.21.5'
+
       - name: Compile ESP32-C3
         shell: bash
         run: |
           set -euo pipefail
-          arduino-cli compile --verbose --fqbn 'esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio,PartitionScheme=default' --output-dir ./build "$SKETCH_DIR"
+          arduino-cli compile --verbose \
+            --fqbn 'esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio,PartitionScheme=default' \
+            --output-dir ./build "$SKETCH_DIR"
+
       - name: Build LittleFS image when tool is available
         shell: bash
         run: |
@@ -66,6 +94,7 @@ jobs:
           else
             echo 'No LittleFS data files; runtime creates an empty voucher database.'
           fi
+
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
