@@ -1,86 +1,76 @@
-name: Build ESP32-C3 Firmware
-
+name: Build ESP32-C3 firmware
 on:
   push:
-    branches: [ main, master ]
+    branches: [main, master]
   pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Install Arduino CLI
+      - name: Detect and extract project ZIP (if present)
+        id: source
+        shell: bash
         run: |
-          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | sh
-          sudo mv bin/arduino-cli /usr/local/bin/
-
-      - name: Aktifkan izin install via Git URL
-        run: |
-          arduino-cli config init --overwrite
-          arduino-cli config set library.enable_unsafe_install true
-
-      - name: Install ESP32 board support (Core 3.x)
-        run: |
-          arduino-cli core update-index --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
-          arduino-cli core install esp32:esp32@3.3.4 --additional-urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
-
-      - name: Install required libraries (kompatibel ESP32 Core 3.x)
-        run: |
-          rm -rf ~/Arduino/libraries/ESPAsyncWebServer ~/Arduino/libraries/AsyncTCP ~/Arduino/libraries/ESPAsyncTCP
-          arduino-cli lib install --git-url https://github.com/ESP32Async/AsyncTCP.git
-          arduino-cli lib install --git-url https://github.com/ESP32Async/ESPAsyncWebServer.git
-          arduino-cli lib install "ArduinoJson"
-
-      - name: Auto-detect semua file .ino & siapkan folder sketsa
-        id: detect
-        run: |
-          echo "=== Mencari semua file .ino ==="
-          INO_FILES=$(find . -type f -name "*.ino" -not -path "./.git/*" | sort)
-
-          if [ -z "$INO_FILES" ]; then
-            echo "::error::Tidak ada file .ino ditemukan di repositori!"
-            exit 1
-          fi
-
-          echo "$INO_FILES"
-
-          FIRST_INO=$(echo "$INO_FILES" | head -n 1)
-          FIRST_DIR=$(dirname "$FIRST_INO")
-          INO_BASENAME=$(basename "$FIRST_INO" .ino)
-
-          echo "File .ino pertama: $FIRST_INO"
-          echo "Folder asal: $FIRST_DIR"
-          echo "Nama dasar .ino: $INO_BASENAME"
-
-          if [ "$(basename "$FIRST_DIR")" = "$INO_BASENAME" ]; then
-            echo "Folder sudah sesuai aturan Arduino: $FIRST_DIR"
-            echo "sketch_dir=$FIRST_DIR" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          mkdir -p extracted
+          ZIP_FILE="$(find . -maxdepth 1 -type f -name '*.zip' -printf '%T@ %p\n' | sort -nr | head -n1 | cut -d' ' -f2- || true)"
+          if [ -n "${ZIP_FILE}" ]; then
+            echo "Using newest archive: ${ZIP_FILE}"
+            unzip -o "${ZIP_FILE}" -d ./extracted
+            SKETCH="$(find ./extracted -type f -name '*.ino' -print -quit)"
+            if [ -z "${SKETCH}" ]; then echo 'No .ino found in extracted archive'; exit 1; fi
+            SKETCH_DIR="$(dirname "${SKETCH}")"
           else
-            echo "Menyalin sketsa ke folder sementara: /tmp/sketch/$INO_BASENAME"
-            mkdir -p "/tmp/sketch/$INO_BASENAME"
-            cp -r "$FIRST_DIR"/. "/tmp/sketch/$INO_BASENAME"/
-            echo "sketch_dir=/tmp/sketch/$INO_BASENAME" >> $GITHUB_OUTPUT
+            echo 'No root ZIP found; using repository root source.'
+            SKETCH="$(find . -maxdepth 2 -type f -name '*.ino' -print -quit)"
+            if [ -z "${SKETCH}" ]; then echo 'No .ino source found'; exit 1; fi
+            SKETCH_DIR="$(dirname "${SKETCH}")"
           fi
-
-      - name: Compile firmware
+          echo "SKETCH_DIR=${SKETCH_DIR}" >> "$GITHUB_ENV"
+          echo 'Extracted tree:'
+          ls -R ./extracted || true
+          echo "Selected sketch directory: ${SKETCH_DIR}"
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+      - name: Install ESP32 core and libraries
+        shell: bash
         run: |
-          SKETCH_DIR="${{ steps.detect.outputs.sketch_dir }}"
-          echo "Compiling folder: $SKETCH_DIR"
-          ls -la "$SKETCH_DIR"
-
-          arduino-cli compile \
-            --fqbn esp32:esp32:esp32c3:PartitionScheme=default \
-            --output-dir ./build \
-            "$SKETCH_DIR"
-
+          set -euo pipefail
+          arduino-cli config init
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install 'ESPAsyncWebServer'
+          arduino-cli lib install 'AsyncTCP'
+          arduino-cli lib install 'ArduinoJson@6.21.5'
+      - name: Compile ESP32-C3
+        shell: bash
+        run: |
+          set -euo pipefail
+          arduino-cli compile --verbose --fqbn 'esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio,PartitionScheme=default' --output-dir ./build "$SKETCH_DIR"
+      - name: Build LittleFS image when tool is available
+        shell: bash
+        run: |
+          set -euo pipefail
+          DATA_DIR="$SKETCH_DIR/data"
+          mkdir -p ./build
+          if [ -d "$DATA_DIR" ] && find "$DATA_DIR" -type f -print -quit | grep -q .; then
+            if command -v mklittlefs >/dev/null 2>&1; then
+              mklittlefs -c "$DATA_DIR" -p 256 -b 4096 -s 1441792 ./build/littlefs.bin
+            else
+              echo 'mklittlefs unavailable; skipping optional LittleFS image.'
+            fi
+          else
+            echo 'No LittleFS data files; runtime creates an empty voucher database.'
+          fi
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: esp32-c3-firmware
-          path: ./build/*.bin
+          name: firmware-esp32c3
+          path: |
+            build/**/*.bin
+            build/*.bin
+          if-no-files-found: error
