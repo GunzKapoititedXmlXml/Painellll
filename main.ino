@@ -3,6 +3,7 @@
 #include <LittleFS.h>
 #include <DNSServer.h>
 #include <ESPAsyncWebServer.h>
+#include <AsyncTCP.h>
 #include <ArduinoJson.h>
 #include <time.h>
 #include <Preferences.h>
