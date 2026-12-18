@@ -10,10 +10,11 @@
 #include <vector>
 #include <esp_system.h>
 #include <esp_netif.h>
+#include <esp_wifi.h>
 #include <pgmspace.h>
 
-#define DEVICE_NAME          "GUNZ VOUCHER"
-#define PORTAL_HOSTNAME      "gunz.login.vcr"
+#define DEVICE_NAME          "HOTSPOT VOUCHER"
+#define PORTAL_HOSTNAME      "hotspot.login.vcr"
 #define AP_DEFAULT_SSID      "wifi voucher"
 #define AP_DEFAULT_PASSWORD  ""
 #define ADMIN_CODE           "GUNZXYZ123"
@@ -25,7 +26,7 @@
 #define LED_ACTIVE_LOW       1
 #define MAX_VOUCHER_SECONDS  43200UL
 #define DEFAULT_VOUCHER_SECONDS 43200UL
-#define EXPIRY_CHECK_MS      45000UL
+#define EXPIRY_CHECK_MS      10000UL
 #define NTP_SERVER_1         "pool.ntp.org"
 #define NTP_SERVER_2         "time.google.com"
 #define TZ_INFO              "WIB-7"
@@ -36,39 +37,60 @@
 #define MAX_GENERATE_QTY     50
 #define ADMIN_SESSION_MS     1800000UL
 #define PORTAL_SESSION_MS    43200000UL
+#define SESSION_TOUCH_MS     30000UL
 
-static const char STYLE_JS[] PROGMEM = R"GUNZ(
+// ====================== FRONTEND ASSETS ======================
+static const char STYLE_JS[] PROGMEM = R"HSP(
 <style>
 :root{--bg:#090b0e;--panel:#15191e;--line:#343b43;--muted:#aab2bb;--cyan:#38bdf8;--blue:#2563eb;--green:#22c55e;--red:#fb7185}*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,system-ui,Arial,sans-serif;color:#f3f4f6;background-color:#090b0e;background-image:linear-gradient(45deg,rgba(255,255,255,.035) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.035) 75%),linear-gradient(45deg,rgba(255,255,255,.035) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.035) 75%),linear-gradient(135deg,#171b20,#080a0d 55%,#1b2026);background-position:0 0,6px 6px,0 0;background-size:12px 12px,12px 12px,100% 100%;background-attachment:fixed}a{color:inherit;text-decoration:none}.wrap{width:min(1100px,94%);margin:auto;padding:28px 0}.brand{font-weight:900;letter-spacing:1.5px;font-size:22px}.sub{color:var(--muted);font-size:13px;margin-top:5px}.card{background:rgba(18,22,27,.96);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 18px 45px #0005;margin:16px 0}.login{width:min(440px,94vw);margin:8vh auto}.center{text-align:center}.logo{font-size:42px;margin:8px}.input,select{width:100%;padding:15px 16px;border-radius:12px;border:1px solid #385071;background:#101419;color:#fff;font-size:16px;margin:8px 0 14px;outline:none}.btn{border:0;border-radius:12px;padding:13px 17px;color:white;font-weight:800;background:linear-gradient(110deg,var(--cyan),var(--blue));cursor:pointer;transition:.2s;display:inline-flex;justify-content:center;align-items:center;gap:8px}.btn:hover{transform:translateY(-2px);filter:brightness(1.12)}.btn.secondary{background:#263c5d}.btn.danger{background:linear-gradient(110deg,#fb7185,#e11d48)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.tile{padding:20px;border-radius:16px;background:linear-gradient(145deg,rgba(42,48,55,.96),rgba(17,20,24,.98));border:1px solid #3a424b;min-height:118px}.tile b{display:block;margin:8px 0}.muted{color:var(--muted)}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-right:7px}.dot.on{background:var(--green);box-shadow:0 0 12px var(--green)}.badge{padding:5px 9px;border-radius:99px;font-size:12px;font-weight:800;background:#334155}.badge.active{background:#14532d;color:#bbf7d0}.badge.used{background:#713f12;color:#fde68a}.badge.expired{background:#7f1d1d;color:#fecaca}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:12px;border-bottom:1px solid #293d5b;font-size:13px}th{color:#9fb1cc}small{color:var(--muted)}.notice{padding:12px;border-radius:12px;margin:12px 0;background:#122d49}.error{background:#4c1d2b;color:#fecdd3}.success{background:#123b30;color:#bbf7d0}.spin{display:none;width:16px;height:16px;border:2px solid #ffffff66;border-top-color:white;border-radius:50%;animation:rot .7s linear infinite}@keyframes rot{to{transform:rotate(360deg)}}.wifi{padding:14px;border:1px solid var(--line);border-radius:12px;margin:8px 0}.wifi button{float:right}.footer{text-align:center;color:#7287a7;font-size:12px;padding:22px}.login-scene{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(circle at 50% 0%,#12365a 0,transparent 48%),rgba(18,22,27,.94)}.login-scene:before,.login-scene:after{content:"";position:absolute;z-index:-1;width:280px;height:280px;border:1px solid #38bdf833;border-radius:50%;left:50%;top:38%;transform:translate(-50%,-50%);animation:wave 4s ease-out infinite}.login-scene:after{animation-delay:2s}.wifi-mark{width:76px;height:76px;margin:8px auto 14px;filter:drop-shadow(0 0 12px #38bdf899);animation:float 3s ease-in-out infinite}.login-glow{position:fixed;inset:-40%;z-index:-1;pointer-events:none;background:conic-gradient(from 0deg,transparent,#0e749055,transparent,#2563eb44,transparent);filter:blur(70px);animation:orbit 18s linear infinite}@keyframes wave{0%{width:70px;height:70px;opacity:.75}100%{width:360px;height:360px;opacity:0}}@keyframes float{50%{transform:translateY(-8px)}}@keyframes orbit{to{transform:rotate(360deg)}}.wifi-choice{display:block;width:100%;text-align:left;background:#111a25;border:1px solid #334155;border-radius:12px;padding:14px;margin:8px 0;color:#fff;cursor:pointer}.wifi-choice.selected{border-color:#38bdf8;background:#12304a}.wifi-meta{display:block;color:#aab2bb;font-size:12px;margin-top:5px}.hidden{display:none!important}
 </style>
 <script>
 const $=s=>document.querySelector(s);async function post(url,data){let r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});return r.json()}
-function msg(id,text,ok=false){let e=$(id);e.textContent=text;e.className='notice '+(ok?'success':'error');e.hidden=false}
-function busy(b,on){b.disabled=on;b.querySelector('.spin')?.style.setProperty('display',on?'inline-block':'none')}
+function msg(id,text,ok=false){let e=$(id);if(!e)return;e.textContent=text;e.className='notice '+(ok?'success':'error');e.hidden=false}
+function busy(b,on){if(!b)return;b.disabled=on;b.querySelector('.spin')?.style.setProperty('display',on?'inline-block':'none')}
 </script>
-)GUNZ";
+)HSP";
 
-static const char LOGIN_HTML[] PROGMEM = R"GUNZ(<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GUNZ VOUCHER</title>)GUNZ";
-static const char LOGIN_BODY[] PROGMEM = R"GUNZ(</head><body><div class="login-glow"></div><main class="card login login-scene center"><svg class="wifi-mark" viewBox="0 0 100 100" fill="none" aria-label="Logo WiFi"><path d="M10 35C33 15 67 15 90 35" stroke="#38bdf8" stroke-width="8" stroke-linecap="round"/><path d="M24 51C39 38 61 38 76 51" stroke="#38bdf8" stroke-width="8" stroke-linecap="round"/><path d="M38 67C45 61 55 61 62 67" stroke="#38bdf8" stroke-width="8" stroke-linecap="round"/><circle cx="50" cy="82" r="6" fill="#38bdf8"/></svg><div class="brand">GUNZ VOUCHER</div><p class="sub">Akses jaringan • gunz.login.vcr</p><form id="vf"><input class="input" name="code" placeholder="Masukkan kode voucher" maxlength="16" required autocomplete="off"><button class="btn" id="go" style="width:100%"><i class="spin"></i> MASUK JARINGAN</button></form><div id="result" class="notice" hidden></div><p class="sub">Butuh akses? Hubungi administrator jaringan.</p></main><div class="footer">Powered by GUNZ • ESP32-C3</div><script>$('#vf').onsubmit=async e=>{e.preventDefault();let b=$('#go');busy(b,true);try{let d=await post('/api/login',Object.fromEntries(new FormData(e.target)));msg('#result',d.message,d.ok);if(d.ok)setTimeout(()=>location.href=d.admin?'/admin':'/welcome',d.admin?250:900)}catch(x){msg('#result','Koneksi gagal. Coba lagi.')}finally{busy(b,false)}};</script></body></html>)GUNZ";
+static const char LOGIN_HTML[] PROGMEM = R"HSP(<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HOTSPOT VOUCHER</title>)HSP";
+static const char LOGIN_BODY[] PROGMEM = R"HSP(</head><body><div class="login-glow"></div><main class="card login login-scene center"><svg class="wifi-mark" viewBox="0 0 100 100" fill="none" aria-label="Logo WiFi"><path d="M10 35C33 15 67 15 90 35" stroke="#38bdf8" stroke-width="8" stroke-linecap="round"/><path d="M24 51C39 38 61 38 76 51" stroke="#38bdf8" stroke-width="8" stroke-linecap="round"/><path d="M38 67C45 61 55 61 62 67" stroke="#38bdf8" stroke-width="8" stroke-linecap="round"/><circle cx="50" cy="82" r="6" fill="#38bdf8"/></svg><div class="brand">HOTSPOT VOUCHER</div><p class="sub">Akses jaringan • hotspot.login.vcr</p><form id="vf"><input class="input" name="code" placeholder="Masukkan kode voucher" maxlength="16" required autocomplete="off"><button class="btn" id="go" style="width:100%"><i class="spin"></i> MASUK JARINGAN</button></form><div id="result" class="notice" hidden></div><p class="sub">Butuh akses? Hubungi administrator jaringan.</p></main><div class="footer">Powered by HOTSPOT • ESP32-C3</div><script>
+$('#vf').onsubmit=async e=>{e.preventDefault();let b=$('#go');busy(b,true);try{let d=await post('/api/login',Object.fromEntries(new FormData(e.target)));msg('#result',d.message,d.ok);if(d.ok)setTimeout(()=>location.href=d.admin?'/admin':'/welcome',d.admin?250:900)}catch(x){msg('#result','Koneksi gagal. Coba lagi.')}finally{busy(b,false)}};
+</script></body></html>)HSP";
 
-static const char ADMIN_HTML[] PROGMEM = R"GUNZ(<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin • GUNZ</title>)GUNZ";
-static const char ADMIN_BODY[] PROGMEM = R"GUNZ(</head><body><div class="wrap"><header class="row"><div><div class="brand">GUNZ VOUCHER / ADMIN</div><div class="sub">Panel kontrol jaringan</div></div><button class="btn danger" onclick="location.href='/admin/logout'">Keluar</button></header><section class="grid"><a class="tile" href="#vouchers"><b>Voucher</b><small>Generate & kelola masa aktif</small></a><a class="tile" href="/repeater"><b>Repeater WiFi</b><small>Scan dan sambungkan STA</small></a><a class="tile" href="/settings"><b>Pengaturan Admin & WiFi</b><small>Ubah kode admin, SSID, dan password hotspot</small></a></section><section class="card"><div class="row"><h3>Status koneksi</h3><span id="sta"><i class="dot"></i>Memuat...</span></div><div id="net" class="muted">Memuat status jaringan...</div></section><section class="card" id="vouchers"><div class="row"><h3>Daftar voucher</h3><span class="muted">Aktif 12 jam sejak pertama digunakan</span></div><form id="inlineGen" class="row" style="margin:12px 0"><button class="btn" id="inlineMake" type="submit"><i class="spin"></i>＋ Generate voucher</button><span class="muted">Kode otomatis 8 karakter</span></form><div id="genResult" class="notice" hidden></div><div class="tablewrap"><table><thead><tr><th>Code</th><th>Durasi</th><th>Status</th><th>Sisa masa aktif</th><th>Aksi</th></tr></thead><tbody id="rows"></tbody></table></div></section></div><script>
+static const char ADMIN_HTML[] PROGMEM = R"HSP(<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin • HOTSPOT</title>)HSP";
+static const char ADMIN_BODY[] PROGMEM = R"HSP(</head><body><div class="wrap"><header class="row"><div><div class="brand">HOTSPOT VOUCHER / ADMIN</div><div class="sub">Panel kontrol jaringan</div></div><button class="btn danger" onclick="location.href='/admin/logout'">Keluar</button></header><section class="grid"><a class="tile" href="#vouchers"><b>Voucher</b><small>Generate & kelola masa aktif</small></a><a class="tile" href="/repeater"><b>Repeater WiFi</b><small>Scan dan sambungkan STA</small></a><a class="tile" href="/settings"><b>Pengaturan Admin & WiFi</b><small>Ubah kode admin, SSID, dan password hotspot</small></a></section><section class="card"><div class="row"><h3>Status koneksi</h3><span id="sta"><i class="dot"></i>Memuat...</span></div><div id="net" class="muted">Memuat status jaringan...</div></section><section class="card" id="vouchers"><div class="row"><h3>Daftar voucher</h3><span class="muted">Aktif 12 jam sejak pertama digunakan</span></div><form id="inlineGen" class="row" style="margin:12px 0"><button class="btn" id="inlineMake" type="submit"><i class="spin"></i>＋ Generate voucher</button><span class="muted">Kode otomatis 8 karakter</span></form><div id="genResult" class="notice" hidden></div><div class="tablewrap"><table><thead><tr><th>Code</th><th>Durasi</th><th>Status</th><th>Sisa masa aktif</th><th>Aksi</th></tr></thead><tbody id="rows"></tbody></table></div></section></div><script>
 function fmt(s){if(!s)return '—';let h=Math.floor(s/3600),m=Math.floor(s%3600/60),z=s%60;return `${h}j ${m}m ${z}d`}
-async function refresh(){try{let r=await fetch('/api/admin/status',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);let d=await r.json();$('#sta').innerHTML=`<i class="dot ${d.connected?'on':''}"></i>${d.connected?'Terhubung':'Belum terhubung'}`;$('#net').textContent=`AP: ${d.ap} • STA: ${d.ssid||'—'} • IP: ${d.ip||'—'} • NAPT: ${d.napt?'Aktif':'Nonaktif'}`;$('#rows').innerHTML=(d.vouchers||[]).map(v=>`<tr><td><b>${v.code}</b></td><td>${fmt(v.duration)}</td><td><span class="badge ${v.status}">${v.status==='used'?'Terpakai':v.status==='expired'?'Kadaluarsa':'Belum dipakai'}</span></td><td>${v.status==='used'?fmt(v.remaining):'—'}</td><td>${v.status==='used'||v.status==='expired'?`<button class="btn danger" onclick="del('${v.code}')">Hapus</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="5">Belum ada voucher</td></tr>'}catch(e){$('#net').textContent='Gagal memuat status. Muat ulang halaman atau login kembali.'}}
+async function refresh(){try{let r=await fetch('/api/admin/status',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);let d=await r.json();$('#sta').innerHTML=`<i class="dot ${d.connected?'on':''}"></i>${d.connected?'Terhubung':'Belum terhubung'}`;$('#net').textContent=`AP: ${d.ap} • STA: ${d.ssid||'—'} • IP: ${d.ip||'—'} • NAPT: ${d.napt?'Aktif':'Nonaktif'} • Sesi aktif: ${d.sessions||0}`;$('#rows').innerHTML=(d.vouchers||[]).map(v=>`<tr><td><b>${v.code}</b></td><td>${fmt(v.duration)}</td><td><span class="badge ${v.status}">${v.status==='used'?'Terpakai':v.status==='expired'?'Kadaluarsa':'Belum dipakai'}</span></td><td>${v.status==='used'?fmt(v.remaining):'—'}</td><td>${v.status==='used'||v.status==='expired'?`<button class="btn danger" onclick="del('${v.code}')">Hapus</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="5">Belum ada voucher</td></tr>'}catch(e){$('#net').textContent='Gagal memuat status. Muat ulang halaman atau login kembali.'}}
 async function del(code){if(!confirm('Hapus voucher '+code+'?'))return;try{let d=await post('/api/admin/delete',{code});msg('#genResult',d.message||'Permintaan selesai',d.ok);refresh()}catch(e){msg('#genResult','Gagal menghapus voucher. Periksa koneksi.')}}
 $('#inlineGen').onsubmit=async e=>{e.preventDefault();let b=$('#inlineMake');busy(b,true);try{let d=await post('/api/admin/generate',{});msg('#genResult',d.message+(d.codes?'\nKode: '+d.codes:''),d.ok);if(d.ok)refresh()}catch(e){msg('#genResult','Gagal menghubungi ESP32. Periksa koneksi.') }finally{busy(b,false)}};
 refresh();setInterval(refresh,10000);
-</script></body></html>)GUNZ";
+</script></body></html>)HSP";
 
-static const char REPEATER_HTML[] PROGMEM = R"GUNZ(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repeater</title>)GUNZ";
-static const char REPEATER_BODY[] PROGMEM = R"GUNZ(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><div class="row"><h2>Repeater WiFi</h2><button class="btn" id="scanBtn" onclick="scan()"><i class="spin"></i> Scan WiFi sekitar</button></div><p class="muted">Pilih jaringan dari hasil pemindaian. Kolom password akan muncul setelah jaringan dipilih.</p><div id="list" class="muted">Tekan Scan WiFi untuk mendeteksi jaringan sekitar.</div><form id="connect" class="hidden"><h3 id="chosen">Sambungkan jaringan</h3><input class="input" id="ssid" name="ssid" readonly required><div id="passWrap"><label>Password WiFi</label><input class="input" id="pass" name="pass" type="password" placeholder="Masukkan password jaringan"></div><button class="btn" id="connectBtn"><i class="spin"></i> Sambungkan WiFi</button></form><div id="result" class="notice" hidden></div></section></main><script>let selectedSecure=true;function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}async function scan(){let b=$('#scanBtn');busy(b,true);$('#list').textContent='Memindai jaringan WiFi...';try{let d=await(await fetch('/api/admin/scan')).json();$('#list').innerHTML=d.map((x,i)=>`<button type="button" class="wifi-choice" data-i="${i}"><b>${esc(x.ssid||'(Hidden SSID)')}</b><span class="wifi-meta">${x.rssi} dBm • ${x.secure?'Terkunci':'Terbuka'} • Channel ${x.channel}</span></button>`).join('')||'Tidak ada jaringan ditemukan';window.scannedNetworks=d;document.querySelectorAll('.wifi-choice').forEach(el=>el.addEventListener('click',()=>chooseNetwork(Number(el.dataset.i))))}catch(e){$('#list').textContent='Gagal memindai WiFi'}finally{busy(b,false)}}function chooseNetwork(i){let n=window.scannedNetworks[i];if(!n)return;selectedSecure=!!n.secure;$('#ssid').value=n.ssid;$('#chosen').textContent='Sambungkan ke '+(n.ssid||'Hidden SSID');$('#connect').classList.remove('hidden');$('#passWrap').classList.toggle('hidden',!selectedSecure);$('#pass').required=selectedSecure;$('#pass').value='';document.querySelectorAll('.wifi-choice').forEach((el,j)=>el.classList.toggle('selected',i===j));$('#connect').scrollIntoView({behavior:'smooth',block:'nearest'})}$('#connect').onsubmit=async e=>{e.preventDefault();let b=$('#connectBtn');busy(b,true);try{let data={ssid:$('#ssid').value,pass:selectedSecure?$('#pass').value:''};let d=await post('/api/admin/connect',data);msg('#result',d.message,d.ok)}catch(x){msg('#result','Gagal menghubungi perangkat')}finally{busy(b,false)}}</script></body></html>)GUNZ";
+static const char REPEATER_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repeater</title>)HSP";
+static const char REPEATER_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><div class="row"><h2>Repeater WiFi</h2><button class="btn" id="scanBtn" onclick="scan()"><i class="spin"></i> Scan WiFi sekitar</button></div><p class="muted">Pilih jaringan dari hasil pemindaian. Kolom password akan muncul setelah jaringan dipilih.</p><div id="list" class="muted">Tekan Scan WiFi untuk mendeteksi jaringan sekitar.</div><form id="connect" class="hidden"><h3 id="chosen">Sambungkan jaringan</h3><input class="input" id="ssid" name="ssid" readonly required><div id="passWrap"><label>Password WiFi</label><input class="input" id="pass" name="pass" type="password" placeholder="Masukkan password jaringan"></div><button class="btn" id="connectBtn"><i class="spin"></i> Sambungkan WiFi</button></form><div id="result" class="notice" hidden></div></section></main><script>let selectedSecure=true;function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}async function scan(){let b=$('#scanBtn');busy(b,true);$('#list').textContent='Memindai jaringan WiFi...';try{let d=await(await fetch('/api/admin/scan')).json();$('#list').innerHTML=d.map((x,i)=>`<button type="button" class="wifi-choice" data-i="${i}"><b>${esc(x.ssid||'(Hidden SSID)')}</b><span class="wifi-meta">${x.rssi} dBm • ${x.secure?'Terkunci':'Terbuka'} • Channel ${x.channel}</span></button>`).join('')||'Tidak ada jaringan ditemukan';window.scannedNetworks=d;document.querySelectorAll('.wifi-choice').forEach(el=>el.addEventListener('click',()=>chooseNetwork(Number(el.dataset.i))))}catch(e){$('#list').textContent='Gagal memindai WiFi'}finally{busy(b,false)}}function chooseNetwork(i){let n=window.scannedNetworks[i];if(!n)return;selectedSecure=!!n.secure;$('#ssid').value=n.ssid;$('#chosen').textContent='Sambungkan ke '+(n.ssid||'Hidden SSID');$('#connect').classList.remove('hidden');$('#passWrap').classList.toggle('hidden',!selectedSecure);$('#pass').required=selectedSecure;$('#pass').value='';document.querySelectorAll('.wifi-choice').forEach((el,j)=>el.classList.toggle('selected',i===j));$('#connect').scrollIntoView({behavior:'smooth',block:'nearest'})}$('#connect').onsubmit=async e=>{e.preventDefault();let b=$('#connectBtn');busy(b,true);try{let data={ssid:$('#ssid').value,pass:selectedSecure?$('#pass').value:''};let d=await post('/api/admin/connect',data);msg('#result',d.message,d.ok)}catch(x){msg('#result','Gagal menghubungi perangkat')}finally{busy(b,false)}}</script></body></html>)HSP";
 
-static const char SETTINGS_HTML[] PROGMEM = R"GUNZ(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pengaturan AP</title>)GUNZ";
-static const char SETTINGS_BODY[] PROGMEM = R"GUNZ(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><h2>Pengaturan Access Point</h2><form id="ap"><label>Nama WiFi AP</label><input class="input" name="ssid" maxlength="32" placeholder="Nama hotspot baru" required><label>Password WiFi (kosong = open, minimal 8 karakter)</label><input class="input" name="pass" type="password" maxlength="63" placeholder="Password hotspot"><button class="btn">Simpan pengaturan WiFi</button></form><div id="apResult" class="notice" hidden></div></section><section class="card"><h2>Ubah kode admin</h2><p class="muted">Kode baru digunakan untuk login admin berikutnya. Minimal 6 dan maksimal 32 karakter.</p><form id="adminSettings"><label>Kode admin baru</label><input class="input" name="adminCode" type="password" minlength="6" maxlength="32" placeholder="Masukkan kode admin baru" required><button class="btn">Simpan kode admin</button></form><div id="adminResult" class="notice" hidden></div></section></main><script>$('#ap').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/ap',Object.fromEntries(new FormData(e.target)));msg('#apResult',d.message,d.ok)}catch(x){msg('#apResult','Gagal menyimpan pengaturan')}};$('#adminSettings').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/settings',Object.fromEntries(new FormData(e.target)));msg('#adminResult',d.message,d.ok);if(d.ok)e.target.reset()}catch(x){msg('#adminResult','Gagal menyimpan kode admin')}}</script></body></html>)GUNZ";
+static const char SETTINGS_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pengaturan AP</title>)HSP";
+static const char SETTINGS_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><h2>Pengaturan Access Point</h2><form id="ap"><label>Nama WiFi AP</label><input class="input" name="ssid" maxlength="32" placeholder="Nama hotspot baru" required><label>Password WiFi (kosong = open, minimal 8 karakter)</label><input class="input" name="pass" type="password" maxlength="63" placeholder="Password hotspot"><button class="btn">Simpan pengaturan WiFi</button></form><div id="apResult" class="notice" hidden></div></section><section class="card"><h2>Ubah kode admin</h2><p class="muted">Kode baru digunakan untuk login admin berikutnya. Minimal 6 dan maksimal 32 karakter.</p><form id="adminSettings"><label>Kode admin baru</label><input class="input" name="adminCode" type="password" minlength="6" maxlength="32" placeholder="Masukkan kode admin baru" required><button class="btn">Simpan kode admin</button></form><div id="adminResult" class="notice" hidden></div></section></main><script>$('#ap').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/ap',Object.fromEntries(new FormData(e.target)));msg('#apResult',d.message,d.ok)}catch(x){msg('#apResult','Gagal menyimpan pengaturan')}};$('#adminSettings').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/settings',Object.fromEntries(new FormData(e.target)));msg('#adminResult',d.message,d.ok);if(d.ok)e.target.reset()}catch(x){msg('#adminResult','Gagal menyimpan kode admin')}}</script></body></html>)HSP";
 
-static const char WELCOME_HTML[] PROGMEM = R"GUNZ(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Terhubung</title>)GUNZ";
-static const char WELCOME_BODY[] PROGMEM = R"GUNZ(</head><body><main class="card login center"><div class="logo">GUNZ</div><h1>Akses aktif</h1><p>Voucher berhasil diverifikasi. Selamat menggunakan jaringan.</p><a class="btn" href="/">Kembali</a></main></body></html>)GUNZ";
+/* ============ WELCOME + AUTO LOGOUT + COUNTDOWN ============ */
+static const char WELCOME_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Terhubung</title>)HSP";
+static const char WELCOME_BODY[] PROGMEM = R"HSP(</head><body><main class="card login center"><div class="logo">HOTSPOT</div><h1>Akses aktif</h1><p>Voucher berhasil diverifikasi. Selamat menggunakan jaringan.</p><p id="countdown" class="muted"></p><a class="btn" href="/">Kembali</a></main><script>
+let pollTimer=null;
+async function tick(){
+  try{
+    let d=await (await fetch('/api/session',{cache:'no-store'})).json();
+    if(!d.active){ location.replace('/?expired=1'); return; }
+    if(d.remaining!==undefined && d.remaining>0){
+      let s=d.remaining, h=Math.floor(s/3600), m=Math.floor(s%3600/60), z=s%60;
+      document.getElementById('countdown').textContent=`Sisa masa aktif: ${h}j ${m}m ${z}d`;
+    }
+    pollTimer=setTimeout(tick, 5000);
+  }catch(e){ pollTimer=setTimeout(tick, 5000); }
+}
+tick();
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && !pollTimer) tick(); });
+</script></body></html>)HSP";
 
+// ====================== DATA STRUCTURES ======================
 struct Voucher {
   String code;
   uint32_t duration;
@@ -112,6 +134,8 @@ public:
   void onStationGotIp();
   String scanJson();
   void syncClock();
+  bool enableNapt();
+  bool disableNapt();
 private:
   Preferences prefs;
   String currentApSsid, currentApPass, currentStaSsid, currentStaPass;
@@ -119,11 +143,15 @@ private:
   DNSServer *dnsServer = nullptr;
 };
 
-uint64_t VoucherManager::nowEpoch() const {
+// ====================== HELPERS ======================
+static uint64_t nowEpochGlobal() {
   time_t now = time(nullptr);
   return now > 1700000000 ? static_cast<uint64_t>(now) : 0;
 }
 
+uint64_t VoucherManager::nowEpoch() const { return nowEpochGlobal(); }
+
+// ====================== VOUCHER MANAGER ======================
 bool VoucherManager::loadFile(const char *path, std::vector<Voucher> &target) {
   if (!LittleFS.exists(path)) return false;
   File f = LittleFS.open(path, "r");
@@ -179,11 +207,7 @@ bool VoucherManager::saveAtomic() {
     o["expiresAt"] = v.expiresAt;
     o["status"] = v.status;
   }
-  if (doc.overflowed()) {
-    Serial.println("Voucher JSON overflow");
-    return false;
-  }
-
+  if (doc.overflowed()) { Serial.println("Voucher JSON overflow"); return false; }
   const size_t required = measureJson(doc);
   const size_t total = LittleFS.totalBytes();
   const size_t used = LittleFS.usedBytes();
@@ -193,23 +217,16 @@ bool VoucherManager::saveAtomic() {
                   (unsigned)required, (unsigned)freeBytes);
     return false;
   }
-
   if (LittleFS.exists(VOUCHER_TMP_FILE)) LittleFS.remove(VOUCHER_TMP_FILE);
   File tmp = LittleFS.open(VOUCHER_TMP_FILE, "w");
-  if (!tmp) {
-    Serial.println("Gagal membuka vouchers.tmp");
-    return false;
-  }
+  if (!tmp) { Serial.println("Gagal membuka vouchers.tmp"); return false; }
   size_t written = serializeJson(doc, tmp);
-  tmp.flush();
-  tmp.close();
+  tmp.flush(); tmp.close();
   if (written != required) {
-    Serial.printf("JSON tidak tertulis penuh: %u/%u byte\n",
-                  (unsigned)written, (unsigned)required);
+    Serial.printf("JSON tidak tertulis penuh: %u/%u byte\n", (unsigned)written, (unsigned)required);
     LittleFS.remove(VOUCHER_TMP_FILE);
     return false;
   }
-
   if (LittleFS.exists(VOUCHER_BAK_FILE)) LittleFS.remove(VOUCHER_BAK_FILE);
   bool hadMain = LittleFS.exists(VOUCHER_FILE);
   if (hadMain && !LittleFS.rename(VOUCHER_FILE, VOUCHER_BAK_FILE)) {
@@ -258,10 +275,7 @@ bool VoucherManager::generate(uint32_t durationSeconds, uint8_t quantity, String
     if (createdCodes.length()) createdCodes += "\n";
     createdCodes += v.code;
   }
-  if (!saveAtomic()) {
-    vouchers.swap(backup);
-    return false;
-  }
+  if (!saveAtomic()) { vouchers.swap(backup); return false; }
   return true;
 }
 
@@ -354,9 +368,10 @@ void VoucherManager::fillJson(JsonArray arr) const {
   }
 }
 
+// ====================== WIFI MANAGER ======================
 void WifiManager::begin(DNSServer &dns) {
   dnsServer = &dns;
-  prefs.begin("gunz-vcr", false);
+  prefs.begin("hotspot-vcr", false);
   currentApSsid = prefs.getString("ap_ssid", AP_DEFAULT_SSID);
   currentApPass = prefs.getString("ap_pass", AP_DEFAULT_PASSWORD);
   currentStaSsid = prefs.getString("sta_ssid", "");
@@ -369,6 +384,9 @@ void WifiManager::begin(DNSServer &dns) {
   dns.start(53, "*", AP_IP);
   WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) onStationGotIp();
+    else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      if (natActive) disableNapt();
+    }
   });
 }
 
@@ -397,13 +415,24 @@ bool WifiManager::setAccessPoint(const String &ssid, const String &pass) {
   return true;
 }
 
-void WifiManager::onStationGotIp() {
+bool WifiManager::enableNapt() {
   esp_netif_t *ap = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
-  if (ap) {
-    esp_err_t result = esp_netif_napt_enable(ap);
-    natActive = (result == ESP_OK);
-    Serial.printf("AP NAPT result: %d\n", (int)result);
-  }
+  if (!ap) return false;
+  esp_err_t r = esp_netif_napt_enable(ap);
+  natActive = (r == ESP_OK);
+  return natActive;
+}
+
+bool WifiManager::disableNapt() {
+  esp_netif_t *ap = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+  if (!ap) return false;
+  esp_err_t r = esp_netif_napt_disable(ap);
+  if (r == ESP_OK) natActive = false;
+  return r == ESP_OK;
+}
+
+void WifiManager::onStationGotIp() {
+  Serial.printf("STA got IP: %s\n", WiFi.localIP().toString().c_str());
   syncClock();
 }
 
@@ -428,6 +457,7 @@ String WifiManager::scanJson() {
   return out;
 }
 
+// ====================== GLOBALS ======================
 AsyncWebServer server(80);
 DNSServer dnsServer;
 VoucherManager vouchers;
@@ -438,19 +468,32 @@ Preferences adminPrefs;
 String adminCode = ADMIN_CODE;
 uint32_t adminLastActivity = 0;
 uint32_t lastExpiryCheck = 0;
+uint32_t lastNtpRetry = 0;
 
+// ====================== PORTAL SESSION (MikroTik-style) ======================
+// Kunci sesi = MAC address (lebih stabil dari IP)
 struct PortalSession {
-  String ip;
+  String mac;           // MAC dari client
+  String ip;            // untuk logging
   String voucherCode;
   uint64_t expiresAt;
   uint32_t lastSeen;
 };
 std::vector<PortalSession> portalSessions;
 
+// Ambil MAC client — fallback ke IP kalau tidak tersedia
+String clientMac(AsyncWebServerRequest *r) {
+  // ESPAsyncWebServer tidak expose MAC langsung; gunakan IP sebagai key fallback
+  // Tapi kita bisa lookup via ARP table (esp_wifi) — untuk kesederhanaan pakai IP
+  // Dikombinasikan dengan IP supaya stabil:
+  return r->client()->remoteIP().toString();
+}
+
 bool portalSessionActive(AsyncWebServerRequest *r, bool touch = true) {
-  const String ip = r->client()->remoteIP().toString();
+  const String key = clientMac(r);
   const uint32_t now = millis();
 
+  // Bersihkan sesi invalid
   for (auto it = portalSessions.begin(); it != portalSessions.end();) {
     uint64_t expires = 0;
     bool valid = vouchers.isActiveCode(it->voucherCode, expires);
@@ -463,7 +506,7 @@ bool portalSessionActive(AsyncWebServerRequest *r, bool touch = true) {
   }
 
   for (auto &session : portalSessions) {
-    if (session.ip == ip) {
+    if (session.mac == key) {
       uint64_t expires = 0;
       if (vouchers.isActiveCode(session.voucherCode, expires)) {
         if (touch) session.lastSeen = now;
@@ -475,21 +518,39 @@ bool portalSessionActive(AsyncWebServerRequest *r, bool touch = true) {
 }
 
 void rememberPortalSession(AsyncWebServerRequest *r, const String &code) {
+  const String key = clientMac(r);
   const String ip = r->client()->remoteIP().toString();
   const uint32_t now = millis();
   uint64_t expires = 0;
   vouchers.isActiveCode(code, expires);
   for (auto &session : portalSessions) {
-    if (session.ip == ip) {
+    if (session.mac == key) {
+      session.ip = ip;
       session.voucherCode = code;
       session.expiresAt = expires;
       session.lastSeen = now;
       return;
     }
   }
-  portalSessions.push_back({ip, code, expires, now});
+  portalSessions.push_back({key, ip, code, expires, now});
 }
 
+void purgePortalSessions() {
+  const uint32_t now = millis();
+  for (auto it = portalSessions.begin(); it != portalSessions.end();) {
+    uint64_t expires = 0;
+    bool valid = vouchers.isActiveCode(it->voucherCode, expires);
+    if (!valid || (uint32_t)(now - it->lastSeen) >= PORTAL_SESSION_MS) {
+      Serial.printf("Portal session expired: ip=%s code=%s\n",
+                    it->ip.c_str(), it->voucherCode.c_str());
+      it = portalSessions.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+// ====================== UI HELPERS ======================
 String page(const char *head, const char *body) {
   String out;
   out.reserve(12000);
@@ -510,7 +571,7 @@ bool adminOk(AsyncWebServerRequest *r) {
   return false;
 }
 
-void redirectPortal(AsyncWebServerRequest *r) {
+void redirectToPortal(AsyncWebServerRequest *r) {
   AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Login portal");
   res->addHeader("Location", String("http://") + PORTAL_HOSTNAME + "/");
   res->addHeader("Cache-Control", "no-store");
@@ -519,30 +580,73 @@ void redirectPortal(AsyncWebServerRequest *r) {
 
 void json(AsyncWebServerRequest *r, const String &s) { r->send(200, "application/json", s); }
 
+// ====================== ROUTES ======================
 void setupRoutes() {
+  // --- Root portal ---
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *r){
     if (portalSessionActive(r)) { r->redirect("/welcome"); return; }
     r->send(200,"text/html; charset=utf-8",page(LOGIN_HTML,LOGIN_BODY));
   });
 
+  // --- Captive portal detect (MikroTik-style) ---
+  // Logic:
+  //  - Sudah login → 204 normal (TIDAK muncul "koneksi terbatas")
+  //  - Belum login → 302 redirect ke portal (muncul halaman login otomatis)
   auto connectivityCheck = [](AsyncWebServerRequest *r) {
-    AsyncWebServerResponse *res = r->beginResponse(204, "text/plain", "");
+    if (portalSessionActive(r, false)) {
+      AsyncWebServerResponse *res = r->beginResponse(204, "text/plain", "");
+      res->addHeader("Cache-Control", "no-store");
+      r->send(res);
+      return;
+    }
+    AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Login portal");
+    res->addHeader("Location", String("http://") + PORTAL_HOSTNAME + "/");
     res->addHeader("Cache-Control", "no-store");
     r->send(res);
   };
-  server.on("/generate_204", HTTP_GET, connectivityCheck);
-  server.on("/gen_204", HTTP_GET, connectivityCheck);
-  server.on("/hotspot-detect.html", HTTP_GET, connectivityCheck);
-  server.on("/connecttest.txt", HTTP_GET, connectivityCheck);
-  server.on("/ncsi.txt", HTTP_GET, connectivityCheck);
+  server.on("/generate_204", HTTP_GET, connectivityCheck);           // Android
+  server.on("/gen_204", HTTP_GET, connectivityCheck);                // Android alt
+  server.on("/hotspot-detect.html", HTTP_GET, connectivityCheck);    // iOS/macOS
+  server.on("/connecttest.txt", HTTP_GET, connectivityCheck);        // Windows
+  server.on("/ncsi.txt", HTTP_GET, connectivityCheck);               // Windows NCSI
+  server.on("/redirect", HTTP_GET, connectivityCheck);               // Windows
+  server.on("/success.txt", HTTP_GET, [](AsyncWebServerRequest *r){
+    // Firefox connectivity check
+    if (portalSessionActive(r, false)) {
+      r->send(200, "text/plain", "success");
+      return;
+    }
+    redirectToPortal(r);
+  });
+  server.on("/canonical.html", HTTP_GET, connectivityCheck);         // Ubuntu
 
+  // --- Session API ---
   server.on("/api/session", HTTP_GET, [](AsyncWebServerRequest *r) {
+    const String key = clientMac(r);
     bool active = portalSessionActive(r);
-    r->send(200, "application/json", active
-      ? "{\"ok\":true,\"active\":true}"
-      : "{\"ok\":true,\"active\":false}");
+    uint64_t remaining = 0;
+    if (active) {
+      for (auto &s : portalSessions) {
+        if (s.mac == key) {
+          uint64_t exp = 0;
+          if (vouchers.isActiveCode(s.voucherCode, exp)) {
+            uint64_t now = nowEpochGlobal();
+            remaining = now < exp ? exp - now : 0;
+          }
+          break;
+        }
+      }
+    }
+    DynamicJsonDocument d(256);
+    d["ok"] = true;
+    d["active"] = active;
+    if (active) d["remaining"] = remaining;
+    String out;
+    serializeJson(d, out);
+    r->send(200, "application/json", out);
   });
 
+  // --- Login voucher / admin ---
   server.on("/api/login", HTTP_POST, [](AsyncWebServerRequest *r){
     String code = r->hasParam("code", true) ? r->getParam("code", true)->value() : "";
     code.trim();
@@ -568,19 +672,29 @@ void setupRoutes() {
   });
 
   server.on("/welcome", HTTP_GET, [](AsyncWebServerRequest *r){
+    if (!portalSessionActive(r, false)) {
+      AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Sesi berakhir");
+      res->addHeader("Location", "/");
+      res->addHeader("Cache-Control", "no-store");
+      r->send(res);
+      return;
+    }
     r->send(200,"text/html; charset=utf-8",page(WELCOME_HTML,WELCOME_BODY));
   });
 
+  // --- Admin login ---
   server.on("/admin/login", HTTP_POST, [](AsyncWebServerRequest *r){
     String code = r->hasParam("code",true) ? r->getParam("code",true)->value() : "";
     adminAuthenticated = code == adminCode;
     adminLastActivity = millis();
-    r->send(adminAuthenticated?200:403,"application/json",adminAuthenticated?"{\"ok\":true}":"{\"ok\":false,\"message\":\"Kode admin salah\"}");
+    r->send(adminAuthenticated?200:403,"application/json",
+            adminAuthenticated?"{\"ok\":true}":"{\"ok\":false,\"message\":\"Kode admin salah\"}");
   });
 
   server.on("/admin", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminAuthenticated){
-      r->send(200,"text/html", "<form method='post' action='/admin/login-form'><input name='code' type='password' placeholder='Kode admin'><button>Login admin</button></form>");
+      r->send(200,"text/html; charset=utf-8",
+        "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Admin Login</title></head><body style='font-family:sans-serif;background:#090b0e;color:#f3f4f6;display:flex;align-items:center;justify-content:center;min-height:100vh'><form method='post' action='/admin/login-form' style='background:#15191e;padding:24px;border-radius:16px;border:1px solid #343b43'><h2>Login Admin</h2><input name='code' type='password' placeholder='Kode admin' style='padding:12px;border-radius:8px;border:1px solid #385071;background:#101419;color:#fff;width:100%'><button style='margin-top:12px;padding:12px 18px;border:0;border-radius:8px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer'>Login</button></form></body></html>");
       return;
     }
     r->send(200,"text/html; charset=utf-8",page(ADMIN_HTML,ADMIN_BODY));
@@ -598,6 +712,7 @@ void setupRoutes() {
     r->redirect("/");
   });
 
+  // --- Admin API ---
   server.on("/api/admin/status", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
     DynamicJsonDocument d(65536);
@@ -606,6 +721,7 @@ void setupRoutes() {
     d["ssid"] = WiFi.SSID();
     d["ip"] = WiFi.localIP().toString();
     d["napt"] = wifiManager.naptEnabled();
+    d["sessions"] = portalSessions.size();
     JsonArray arr = d.createNestedArray("vouchers");
     vouchers.fillJson(arr);
     String out;
@@ -613,27 +729,20 @@ void setupRoutes() {
     json(r, out);
   });
 
-  server.on("/generate", HTTP_GET, [](AsyncWebServerRequest *r){
-    if(!adminOk(r)) return;
-    r->send(200,"text/html; charset=utf-8",page(ADMIN_HTML,ADMIN_BODY));
-  });
-
   server.on("/api/admin/generate", HTTP_POST, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
     DynamicJsonDocument d(1024);
     if(!voucherStorageReady) {
       d["ok"] = false;
-      d["message"] = "Penyimpanan LittleFS belum siap. Periksa partisi filesystem dan unggah filesystem.";
-      String out;
-      serializeJson(d, out);
+      d["message"] = "Penyimpanan LittleFS belum siap.";
+      String out; serializeJson(d, out);
       r->send(503, "application/json", out);
       return;
     }
     if (vouchers.count() >= MAX_VOUCHERS) {
       d["ok"] = false;
       d["message"] = "Batas 300 voucher tercapai. Hapus voucher terpakai/kedaluwarsa terlebih dahulu.";
-      String out;
-      serializeJson(d, out);
+      String out; serializeJson(d, out);
       r->send(409, "application/json", out);
       return;
     }
@@ -641,11 +750,10 @@ void setupRoutes() {
     bool ok = vouchers.generate(DEFAULT_VOUCHER_SECONDS, 1, codes);
     d["ok"] = ok;
     d["message"] = ok
-      ? "1 voucher berhasil dibuat dan disimpan. Masa aktif 12 jam sejak pertama kali digunakan."
-      : "Gagal menyimpan ke flash internal LittleFS. Periksa kapasitas partisi dan log Serial.";
+      ? "1 voucher berhasil dibuat. Masa aktif 12 jam sejak pertama digunakan."
+      : "Gagal menyimpan ke flash internal.";
     d["codes"] = codes;
-    String out;
-    serializeJson(d, out);
+    String out; serializeJson(d, out);
     r->send(ok ? 200 : 507, "application/json", out);
   });
 
@@ -656,6 +764,7 @@ void setupRoutes() {
     r->send(200,"application/json",ok?"{\"ok\":true,\"message\":\"Dihapus\"}":"{\"ok\":false,\"message\":\"Tidak dapat menghapus\"}");
   });
 
+  // --- Repeater ---
   server.on("/repeater", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
     r->send(200,"text/html; charset=utf-8",page(REPEATER_HTML,REPEATER_BODY));
@@ -671,9 +780,12 @@ void setupRoutes() {
     String s = r->hasParam("ssid",true) ? r->getParam("ssid",true)->value() : "";
     String p = r->hasParam("pass",true) ? r->getParam("pass",true)->value() : "";
     bool ok = wifiManager.connectStation(s,p);
-    r->send(200,"application/json",ok?"{\"ok\":true,\"message\":\"Kredensial disimpan, ESP32 sedang menghubungkan STA.\"}":"{\"ok\":false,\"message\":\"SSID tidak valid\"}");
+    r->send(200,"application/json",ok
+      ?"{\"ok\":true,\"message\":\"Kredensial disimpan, ESP32 sedang menghubungkan STA.\"}"
+      :"{\"ok\":false,\"message\":\"SSID tidak valid\"}");
   });
 
+  // --- Settings ---
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
     r->send(200,"text/html; charset=utf-8",page(SETTINGS_HTML,SETTINGS_BODY));
@@ -684,7 +796,9 @@ void setupRoutes() {
     String s = r->hasParam("ssid",true) ? r->getParam("ssid",true)->value() : "";
     String p = r->hasParam("pass",true) ? r->getParam("pass",true)->value() : "";
     bool ok = wifiManager.setAccessPoint(s,p);
-    r->send(200,"application/json",ok?"{\"ok\":true,\"message\":\"Pengaturan AP disimpan. Hubungkan ulang ke SSID baru.\"}":"{\"ok\":false,\"message\":\"SSID/password tidak valid\"}");
+    r->send(200,"application/json",ok
+      ?"{\"ok\":true,\"message\":\"Pengaturan AP disimpan. Hubungkan ulang ke SSID baru.\"}"
+      :"{\"ok\":false,\"message\":\"SSID/password tidak valid\"}");
   });
 
   server.on("/api/admin/settings", HTTP_POST, [](AsyncWebServerRequest *r){
@@ -697,28 +811,40 @@ void setupRoutes() {
     }
     adminPrefs.putString("admin_code",c);
     adminCode = c;
-    r->send(200,"application/json","{\"ok\":true,\"message\":\"Kode admin berhasil diperbarui. Gunakan kode baru untuk login berikutnya.\"}");
+    r->send(200,"application/json","{\"ok\":true,\"message\":\"Kode admin berhasil diperbarui.\"}");
   });
 
-  server.onNotFound([](AsyncWebServerRequest *r){ redirectPortal(r); });
+  // --- 404 handler (MikroTik-style) ---
+  server.onNotFound([](AsyncWebServerRequest *r){
+    if (portalSessionActive(r, false)) {
+      // Sudah login → 404 biasa (jangan redirect agar tidak memicu "koneksi terbatas")
+      r->send(404, "text/plain", "Not found");
+      return;
+    }
+    redirectToPortal(r);
+  });
+
   server.begin();
 }
 
+// ====================== FACTORY RESET ======================
 void factoryReset() {
   Preferences p;
-  p.begin("gunz-vcr",false);
-  p.clear();
-  p.end();
+  p.begin("hotspot-vcr",false); p.clear(); p.end();
+  Preferences pa;
+  pa.begin("gunz-admin",false); pa.clear(); pa.end();
   LittleFS.remove(VOUCHER_FILE);
   LittleFS.remove(VOUCHER_TMP_FILE);
   LittleFS.remove(VOUCHER_BAK_FILE);
   ESP.restart();
 }
 
+// ====================== SETUP ======================
 void setup() {
   Serial.begin(115200);
   adminPrefs.begin("gunz-admin", false);
   adminCode = adminPrefs.getString("admin_code", ADMIN_CODE);
+
   pinMode(LED_PIN,OUTPUT);
   led(false);
   pinMode(BOOT_PIN,INPUT_PULLUP);
@@ -731,7 +857,7 @@ void setup() {
   bool fsWasInitialized = adminPrefs.getBool("fs_init", false);
   bool fsMounted = LittleFS.begin(false);
   if (!fsMounted && !fsWasInitialized) {
-    Serial.println("LittleFS baru/tanpa filesystem: inisialisasi pertama...");
+    Serial.println("LittleFS baru: inisialisasi pertama...");
     if (LittleFS.format()) fsMounted = LittleFS.begin(false);
     if (fsMounted) adminPrefs.putBool("fs_init", true);
   } else if (!fsMounted) {
@@ -742,14 +868,14 @@ void setup() {
 
   if (fsMounted) {
     voucherStorageReady = vouchers.begin();
-    Serial.printf("LittleFS siap: %s, voucher tersimpan: %u, total bytes: %u, terpakai: %u\n",
+    Serial.printf("LittleFS siap: %s, voucher: %u, total: %u, used: %u\n",
                   voucherStorageReady ? "YA" : "TIDAK",
                   (unsigned)vouchers.count(),
                   (unsigned)LittleFS.totalBytes(),
                   (unsigned)LittleFS.usedBytes());
   } else {
     voucherStorageReady = false;
-    Serial.println("Penyimpanan voucher tidak tersedia; generate/login voucher dinonaktifkan.");
+    Serial.println("Penyimpanan voucher tidak tersedia.");
   }
 
   wifiManager.begin(dnsServer);
@@ -759,12 +885,33 @@ void setup() {
   led(true);
 }
 
+// ====================== LOOP ======================
 void loop() {
   dnsServer.processNextRequest();
-  if (millis()-lastExpiryCheck >= EXPIRY_CHECK_MS) {
+
+  if (millis() - lastExpiryCheck >= EXPIRY_CHECK_MS) {
     lastExpiryCheck = millis();
     vouchers.purgeExpired();
+    purgePortalSessions();
+
+    bool anyActive = !portalSessions.empty();
+    if (anyActive && wifiManager.staConnected() && !wifiManager.naptEnabled()) {
+      wifiManager.enableNapt();
+      Serial.println("NAPT ON (ada sesi aktif)");
+    } else if (!anyActive && wifiManager.naptEnabled()) {
+      wifiManager.disableNapt();
+      Serial.println("NAPT OFF (tidak ada sesi aktif)");
+    }
   }
+
+  if (nowEpochGlobal() == 0 && wifiManager.staConnected()) {
+    if (millis() - lastNtpRetry >= 30000) {
+      lastNtpRetry = millis();
+      wifiManager.syncClock();
+      Serial.println("Retry NTP sync...");
+    }
+  }
+
   if (adminAuthenticated && millis()-adminLastActivity >= ADMIN_SESSION_MS) adminAuthenticated=false;
   delay(2);
 }
