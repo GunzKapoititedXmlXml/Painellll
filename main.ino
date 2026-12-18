@@ -37,7 +37,6 @@
 #define MAX_GENERATE_QTY     50
 #define ADMIN_SESSION_MS     1800000UL
 #define PORTAL_SESSION_MS    43200000UL
-#define SESSION_TOUCH_MS     30000UL
 
 // ====================== FRONTEND ASSETS ======================
 static const char STYLE_JS[] PROGMEM = R"HSP(
@@ -71,7 +70,6 @@ static const char REPEATER_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap
 static const char SETTINGS_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pengaturan AP</title>)HSP";
 static const char SETTINGS_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><h2>Pengaturan Access Point</h2><form id="ap"><label>Nama WiFi AP</label><input class="input" name="ssid" maxlength="32" placeholder="Nama hotspot baru" required><label>Password WiFi (kosong = open, minimal 8 karakter)</label><input class="input" name="pass" type="password" maxlength="63" placeholder="Password hotspot"><button class="btn">Simpan pengaturan WiFi</button></form><div id="apResult" class="notice" hidden></div></section><section class="card"><h2>Ubah kode admin</h2><p class="muted">Kode baru digunakan untuk login admin berikutnya. Minimal 6 dan maksimal 32 karakter.</p><form id="adminSettings"><label>Kode admin baru</label><input class="input" name="adminCode" type="password" minlength="6" maxlength="32" placeholder="Masukkan kode admin baru" required><button class="btn">Simpan kode admin</button></form><div id="adminResult" class="notice" hidden></div></section></main><script>$('#ap').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/ap',Object.fromEntries(new FormData(e.target)));msg('#apResult',d.message,d.ok)}catch(x){msg('#apResult','Gagal menyimpan pengaturan')}};$('#adminSettings').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/settings',Object.fromEntries(new FormData(e.target)));msg('#adminResult',d.message,d.ok);if(d.ok)e.target.reset()}catch(x){msg('#adminResult','Gagal menyimpan kode admin')}}</script></body></html>)HSP";
 
-/* ============ WELCOME + AUTO LOGOUT + COUNTDOWN ============ */
 static const char WELCOME_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Terhubung</title>)HSP";
 static const char WELCOME_BODY[] PROGMEM = R"HSP(</head><body><main class="card login center"><div class="logo">HOTSPOT</div><h1>Akses aktif</h1><p>Voucher berhasil diverifikasi. Selamat menggunakan jaringan.</p><p id="countdown" class="muted"></p><a class="btn" href="/">Kembali</a></main><script>
 let pollTimer=null;
@@ -130,16 +128,20 @@ public:
   String apPass() const { return currentApPass; }
   String staSsid() const { return currentStaSsid; }
   bool staConnected() const { return WiFi.status() == WL_CONNECTED; }
+  bool staHasInternet() const { return hasInternet; }
   bool naptEnabled() const { return natActive; }
   void onStationGotIp();
   String scanJson();
   void syncClock();
   bool enableNapt();
   bool disableNapt();
+  void updateInternetStatus();
 private:
   Preferences prefs;
   String currentApSsid, currentApPass, currentStaSsid, currentStaPass;
   bool natActive = false;
+  bool hasInternet = false;
+  uint32_t lastInternetCheck = 0;
   DNSServer *dnsServer = nullptr;
 };
 
@@ -385,6 +387,7 @@ void WifiManager::begin(DNSServer &dns) {
   WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) onStationGotIp();
     else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+      hasInternet = false;
       if (natActive) disableNapt();
     }
   });
@@ -433,7 +436,13 @@ bool WifiManager::disableNapt() {
 
 void WifiManager::onStationGotIp() {
   Serial.printf("STA got IP: %s\n", WiFi.localIP().toString().c_str());
+  hasInternet = true;
   syncClock();
+}
+
+void WifiManager::updateInternetStatus() {
+  // Cek apakah STA masih terhubung dan IP masih valid
+  hasInternet = (WiFi.status() == WL_CONNECTED) && (WiFi.localIP() != IPAddress(0,0,0,0));
 }
 
 void WifiManager::syncClock() {
@@ -470,22 +479,17 @@ uint32_t adminLastActivity = 0;
 uint32_t lastExpiryCheck = 0;
 uint32_t lastNtpRetry = 0;
 
-// ====================== PORTAL SESSION (MikroTik-style) ======================
-// Kunci sesi = MAC address (lebih stabil dari IP)
+// ====================== PORTAL SESSION ======================
 struct PortalSession {
-  String mac;           // MAC dari client
-  String ip;            // untuk logging
+  String mac;
+  String ip;
   String voucherCode;
   uint64_t expiresAt;
   uint32_t lastSeen;
 };
 std::vector<PortalSession> portalSessions;
 
-// Ambil MAC client — fallback ke IP kalau tidak tersedia
 String clientMac(AsyncWebServerRequest *r) {
-  // ESPAsyncWebServer tidak expose MAC langsung; gunakan IP sebagai key fallback
-  // Tapi kita bisa lookup via ARP table (esp_wifi) — untuk kesederhanaan pakai IP
-  // Dikombinasikan dengan IP supaya stabil:
   return r->client()->remoteIP().toString();
 }
 
@@ -493,7 +497,6 @@ bool portalSessionActive(AsyncWebServerRequest *r, bool touch = true) {
   const String key = clientMac(r);
   const uint32_t now = millis();
 
-  // Bersihkan sesi invalid
   for (auto it = portalSessions.begin(); it != portalSessions.end();) {
     uint64_t expires = 0;
     bool valid = vouchers.isActiveCode(it->voucherCode, expires);
@@ -582,45 +585,59 @@ void json(AsyncWebServerRequest *r, const String &s) { r->send(200, "application
 
 // ====================== ROUTES ======================
 void setupRoutes() {
-  // --- Root portal ---
+  // Root portal
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *r){
     if (portalSessionActive(r)) { r->redirect("/welcome"); return; }
     r->send(200,"text/html; charset=utf-8",page(LOGIN_HTML,LOGIN_BODY));
   });
 
-  // --- Captive portal detect (MikroTik-style) ---
+  // ========== CAPTIVE PORTAL DETECT ==========
+  // Semua endpoint ini WAJIB ditangani agar Android/iOS/Windows tidak menampilkan "Koneksi terbatas".
   // Logic:
-  //  - Sudah login → 204 normal (TIDAK muncul "koneksi terbatas")
-  //  - Belum login → 302 redirect ke portal (muncul halaman login otomatis)
+  //   - Sudah login + STA online  → 204 No Content (anggap internet OK)
+  //   - Sudah login + STA offline → 204 juga (agar tidak popup login; internet memang belum ada)
+  //   - Belum login              → 302 redirect ke portal (muncul halaman login otomatis)
   auto connectivityCheck = [](AsyncWebServerRequest *r) {
     if (portalSessionActive(r, false)) {
+      // Sudah login → 204 = sistem anggap "connected"
       AsyncWebServerResponse *res = r->beginResponse(204, "text/plain", "");
       res->addHeader("Cache-Control", "no-store");
       r->send(res);
       return;
     }
+    // Belum login → redirect ke portal
     AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Login portal");
     res->addHeader("Location", String("http://") + PORTAL_HOSTNAME + "/");
     res->addHeader("Cache-Control", "no-store");
     r->send(res);
   };
-  server.on("/generate_204", HTTP_GET, connectivityCheck);           // Android
-  server.on("/gen_204", HTTP_GET, connectivityCheck);                // Android alt
-  server.on("/hotspot-detect.html", HTTP_GET, connectivityCheck);    // iOS/macOS
-  server.on("/connecttest.txt", HTTP_GET, connectivityCheck);        // Windows
-  server.on("/ncsi.txt", HTTP_GET, connectivityCheck);               // Windows NCSI
-  server.on("/redirect", HTTP_GET, connectivityCheck);               // Windows
+
+  // Android (semua varian)
+  server.on("/generate_204", HTTP_GET, connectivityCheck);
+  server.on("/gen_204", HTTP_GET, connectivityCheck);
+  server.on("/mobile/blank", HTTP_GET, connectivityCheck);
+  server.on("/clients3.google.com/generate_204", HTTP_GET, connectivityCheck);
+  server.on("/connectivitycheck.android.com/generate_204", HTTP_GET, connectivityCheck);
+  server.on("/connectivitycheck.gstatic.com/generate_204", HTTP_GET, connectivityCheck);
+  // iOS/macOS
+  server.on("/hotspot-detect.html", HTTP_GET, connectivityCheck);
+  server.on("/library/test/success.html", HTTP_GET, connectivityCheck);
+  // Windows
+  server.on("/connecttest.txt", HTTP_GET, connectivityCheck);
+  server.on("/ncsi.txt", HTTP_GET, connectivityCheck);
+  server.on("/redirect", HTTP_GET, connectivityCheck);
+  // Firefox
   server.on("/success.txt", HTTP_GET, [](AsyncWebServerRequest *r){
-    // Firefox connectivity check
     if (portalSessionActive(r, false)) {
       r->send(200, "text/plain", "success");
       return;
     }
     redirectToPortal(r);
   });
-  server.on("/canonical.html", HTTP_GET, connectivityCheck);         // Ubuntu
+  // Ubuntu
+  server.on("/canonical.html", HTTP_GET, connectivityCheck);
 
-  // --- Session API ---
+  // ========== Session API ==========
   server.on("/api/session", HTTP_GET, [](AsyncWebServerRequest *r) {
     const String key = clientMac(r);
     bool active = portalSessionActive(r);
@@ -646,7 +663,7 @@ void setupRoutes() {
     r->send(200, "application/json", out);
   });
 
-  // --- Login voucher / admin ---
+  // ========== Login ==========
   server.on("/api/login", HTTP_POST, [](AsyncWebServerRequest *r){
     String code = r->hasParam("code", true) ? r->getParam("code", true)->value() : "";
     code.trim();
@@ -661,7 +678,13 @@ void setupRoutes() {
 
     String message;
     bool ok = vouchers.activate(code, message);
-    if (ok) rememberPortalSession(r, code);
+    if (ok) {
+      rememberPortalSession(r, code);
+      // Aktifkan NAPT segera setelah voucher aktif (agar internet langsung jalan)
+      if (wifiManager.staHasInternet() && !wifiManager.naptEnabled()) {
+        wifiManager.enableNapt();
+      }
+    }
     DynamicJsonDocument d(512);
     d["ok"] = ok;
     d["admin"] = false;
@@ -682,7 +705,7 @@ void setupRoutes() {
     r->send(200,"text/html; charset=utf-8",page(WELCOME_HTML,WELCOME_BODY));
   });
 
-  // --- Admin login ---
+  // ========== Admin Login ==========
   server.on("/admin/login", HTTP_POST, [](AsyncWebServerRequest *r){
     String code = r->hasParam("code",true) ? r->getParam("code",true)->value() : "";
     adminAuthenticated = code == adminCode;
@@ -712,7 +735,7 @@ void setupRoutes() {
     r->redirect("/");
   });
 
-  // --- Admin API ---
+  // ========== Admin API ==========
   server.on("/api/admin/status", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
     DynamicJsonDocument d(65536);
@@ -764,7 +787,7 @@ void setupRoutes() {
     r->send(200,"application/json",ok?"{\"ok\":true,\"message\":\"Dihapus\"}":"{\"ok\":false,\"message\":\"Tidak dapat menghapus\"}");
   });
 
-  // --- Repeater ---
+  // ========== Repeater ==========
   server.on("/repeater", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
     r->send(200,"text/html; charset=utf-8",page(REPEATER_HTML,REPEATER_BODY));
@@ -785,7 +808,7 @@ void setupRoutes() {
       :"{\"ok\":false,\"message\":\"SSID tidak valid\"}");
   });
 
-  // --- Settings ---
+  // ========== Settings ==========
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
     r->send(200,"text/html; charset=utf-8",page(SETTINGS_HTML,SETTINGS_BODY));
@@ -814,10 +837,27 @@ void setupRoutes() {
     r->send(200,"application/json","{\"ok\":true,\"message\":\"Kode admin berhasil diperbarui.\"}");
   });
 
-  // --- 404 handler (MikroTik-style) ---
+  // ========== 404 ==========
   server.onNotFound([](AsyncWebServerRequest *r){
+    // Cek Host header — kalau request ke domain captive portal, arahkan ke handler
+    String host = r->host();
+    if (host.indexOf("generate_204") >= 0 || host.indexOf("gstatic.com") >= 0 ||
+        host.indexOf("android.com") >= 0 || host.indexOf("apple.com") >= 0 ||
+        host.indexOf("msftconnecttest.com") >= 0 || host.indexOf("msftncsi.com") >= 0) {
+      // Captive portal check dari OS → balas sesuai status login
+      if (portalSessionActive(r, false)) {
+        AsyncWebServerResponse *res = r->beginResponse(204, "text/plain", "");
+        res->addHeader("Cache-Control", "no-store");
+        r->send(res);
+        return;
+      }
+      AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Login portal");
+      res->addHeader("Location", String("http://") + PORTAL_HOSTNAME + "/");
+      res->addHeader("Cache-Control", "no-store");
+      r->send(res);
+      return;
+    }
     if (portalSessionActive(r, false)) {
-      // Sudah login → 404 biasa (jangan redirect agar tidak memicu "koneksi terbatas")
       r->send(404, "text/plain", "Not found");
       return;
     }
@@ -893,6 +933,7 @@ void loop() {
     lastExpiryCheck = millis();
     vouchers.purgeExpired();
     purgePortalSessions();
+    wifiManager.updateInternetStatus();
 
     bool anyActive = !portalSessions.empty();
     if (anyActive && wifiManager.staConnected() && !wifiManager.naptEnabled()) {
