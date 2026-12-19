@@ -23,9 +23,12 @@
 #define AP_IP                IPAddress(192,168,4,1)
 #define AP_GATEWAY           IPAddress(192,168,4,1)
 #define AP_SUBNET            IPAddress(255,255,255,0)
-#define LED_PIN              8
+
+#define LED1_PIN             4
+#define LED2_PIN             3
 #define BOOT_PIN             9
-#define LED_ACTIVE_LOW       1
+#define LED_ACTIVE_LOW       0
+
 #define MAX_VOUCHER_SECONDS  43200UL
 #define DEFAULT_VOUCHER_SECONDS 43200UL
 #define EXPIRY_CHECK_MS      5000UL
@@ -41,6 +44,8 @@
 #define PORTAL_SESSION_MS    43200000UL
 #define UPSTREAM_DNS_1       "8.8.8.8"
 #define UPSTREAM_DNS_2       "1.1.1.1"
+#define AUTO_STA_SSID        "gunz"
+#define AUTO_STA_PASS        "gunzxyz123"
 
 static const char STYLE_JS[] PROGMEM = R"HSP(
 <style>
@@ -68,7 +73,7 @@ refresh();setInterval(refresh,10000);
 </script></body></html>)HSP";
 
 static const char REPEATER_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repeater</title>)HSP";
-static const char REPEATER_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><div class="row"><h2>Repeater WiFi</h2><button class="btn" id="scanBtn" onclick="scan()"><i class="spin"></i> Scan WiFi sekitar</button></div><p class="muted">Pilih jaringan dari hasil pemindaian. Kolom password akan muncul setelah jaringan dipilih.</p><div id="list" class="muted">Tekan Scan WiFi untuk mendeteksi jaringan sekitar.</div><form id="connect" class="hidden"><h3 id="chosen">Sambungkan jaringan</h3><input class="input" id="ssid" name="ssid" readonly required><div id="passWrap"><label>Password WiFi</label><input class="input" id="pass" name="pass" type="password" placeholder="Masukkan password jaringan"></div><button class="btn" id="connectBtn"><i class="spin"></i> Sambungkan WiFi</button></form><div id="result" class="notice" hidden></div></section></main><script>let selectedSecure=true;function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}async function scan(){let b=$('#scanBtn');busy(b,true);$('#list').textContent='Memindai jaringan WiFi...';try{let d=await(await fetch('/api/admin/scan')).json();$('#list').innerHTML=d.map((x,i)=>`<button type="button" class="wifi-choice" data-i="${i}"><b>${esc(x.ssid||'(Hidden SSID)')}</b><span class="wifi-meta">${x.rssi} dBm • ${x.secure?'Terkunci':'Terbuka'} • Channel ${x.channel}</span></button>`).join('')||'Tidak ada jaringan ditemukan';window.scannedNetworks=d;document.querySelectorAll('.wifi-choice').forEach(el=>el.addEventListener('click',()=>chooseNetwork(Number(el.dataset.i))))}catch(e){$('#list').textContent='Gagal memindai WiFi'}finally{busy(b,false)}}function chooseNetwork(i){let n=window.scannedNetworks[i];if(!n)return;selectedSecure=!!n.secure;$('#ssid').value=n.ssid;$('#chosen').textContent='Sambungkan ke '+(n.ssid||'Hidden SSID');$('#connect').classList.remove('hidden');$('#passWrap').classList.toggle('hidden',!selectedSecure);$('#pass').required=selectedSecure;$('#pass').value='';document.querySelectorAll('.wifi-choice').forEach((el,j)=>el.classList.toggle('selected',i===j));$('#connect').scrollIntoView({behavior:'smooth',block:'nearest'})}$('#connect').onsubmit=async e=>{e.preventDefault();let b=$('#connectBtn');busy(b,true);try{let data={ssid:$('#ssid').value,pass:selectedSecure?$('#pass').value:''};let d=await post('/api/admin/connect',data);msg('#result',d.message,d.ok)}catch(x){msg('#result','Gagal menghubungi perangkat')}finally{busy(b,false)}}</script></body></html>)HSP";
+static const char REPEATER_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><div class="row"><h2>Repeater WiFi</h2><button class="btn" id="scanBtn" onclick="scan()"><i class="spin"></i> Scan WiFi sekitar</button></div><p class="muted">Pilih jaringan dari hasil pemindaian. Kolom password akan muncul setelah jaringan dipilih.</p><div id="list" class="muted">Tekan Scan WiFi untuk mendeteksi jaringan sekitar.</div><form id="connect" class="hidden"><h3 id="chosen">Sambungkan jaringan</h3><input class="input" id="ssid" name="ssid" readonly required><div id="passWrap"><label>Password WiFi</label><input class="input" id="pass" name="pass" type="password" placeholder="Masukkan password jaringan"></div><button class="btn" id="connectBtn"><i class="spin"></i> Sambungkan WiFi</button></form><div id="result" class="notice" hidden></div></section></main><script>let selectedSecure=true;function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}async function scan(){let b=$('#scanBtn');busy(b,true);$('#list').textContent='Memindai jaringan WiFi...';try{let d=await(await fetch('/api/admin/scan',{cache:'no-store'})).json();$('#list').innerHTML=d.map((x,i)=>`<button type="button" class="wifi-choice" data-i="${i}"><b>${esc(x.ssid||'(Hidden SSID)')}</b><span class="wifi-meta">${x.rssi} dBm • ${x.secure?'Terkunci':'Terbuka'} • Channel ${x.channel}</span></button>`).join('')||'Tidak ada jaringan ditemukan';window.scannedNetworks=d;document.querySelectorAll('.wifi-choice').forEach(el=>el.addEventListener('click',()=>chooseNetwork(Number(el.dataset.i))))}catch(e){$('#list').textContent='Gagal memindai WiFi'}finally{busy(b,false)}}function chooseNetwork(i){let n=window.scannedNetworks[i];if(!n)return;selectedSecure=!!n.secure;$('#ssid').value=n.ssid;$('#chosen').textContent='Sambungkan ke '+(n.ssid||'Hidden SSID');$('#connect').classList.remove('hidden');$('#passWrap').classList.toggle('hidden',!selectedSecure);$('#pass').required=selectedSecure;$('#pass').value='';document.querySelectorAll('.wifi-choice').forEach((el,j)=>el.classList.toggle('selected',i===j));$('#connect').scrollIntoView({behavior:'smooth',block:'nearest'})}$('#connect').onsubmit=async e=>{e.preventDefault();let b=$('#connectBtn');busy(b,true);try{let data={ssid:$('#ssid').value,pass:selectedSecure?$('#pass').value:''};let d=await post('/api/admin/connect',data);msg('#result',d.message,d.ok)}catch(x){msg('#result','Gagal menghubungi perangkat')}finally{busy(b,false)}}</script></body></html>)HSP";
 
 static const char SETTINGS_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pengaturan AP</title>)HSP";
 static const char SETTINGS_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><h2>Pengaturan Access Point</h2><form id="ap"><label>Nama WiFi AP</label><input class="input" name="ssid" maxlength="32" placeholder="Nama hotspot baru" required><label>Password WiFi (kosong = open, minimal 8 karakter)</label><input class="input" name="pass" type="password" maxlength="63" placeholder="Password hotspot"><button class="btn">Simpan pengaturan WiFi</button></form><div id="apResult" class="notice" hidden></div></section><section class="card"><h2>Ubah kode admin</h2><p class="muted">Kode baru digunakan untuk login admin berikutnya. Minimal 6 dan maksimal 32 karakter.</p><form id="adminSettings"><label>Kode admin baru</label><input class="input" name="adminCode" type="password" minlength="6" maxlength="32" placeholder="Masukkan kode admin baru" required><button class="btn">Simpan kode admin</button></form><div id="adminResult" class="notice" hidden></div></section></main><script>$('#ap').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/ap',Object.fromEntries(new FormData(e.target)));msg('#apResult',d.message,d.ok)}catch(x){msg('#apResult','Gagal menyimpan pengaturan')}};$('#adminSettings').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/settings',Object.fromEntries(new FormData(e.target)));msg('#adminResult',d.message,d.ok);if(d.ok)e.target.reset()}catch(x){msg('#adminResult','Gagal menyimpan kode admin')}}</script></body></html>)HSP";
@@ -140,12 +145,14 @@ public:
   bool disableNapt();
   void updateInternetStatus();
   void setDhcpDns(bool upstream);
+  void ensureAutoConnect();
 private:
   Preferences prefs;
   String currentApSsid, currentApPass, currentStaSsid, currentStaPass;
   bool natActive = false;
   bool hasInternet = false;
   uint32_t lastInternetCheck = 0;
+  uint32_t lastAutoTry = 0;
   DNSServer *dnsServer = nullptr;
   bool dhcpDnsUpstream = false;
 };
@@ -494,10 +501,16 @@ void WifiManager::begin(DNSServer &dns) {
   prefs.begin("hotspot-vcr", false);
   currentApSsid = prefs.getString("ap_ssid", AP_DEFAULT_SSID);
   currentApPass = prefs.getString("ap_pass", AP_DEFAULT_PASSWORD);
-  currentStaSsid = prefs.getString("sta_ssid", "");
-  currentStaPass = prefs.getString("sta_pass", "");
+  currentStaSsid = prefs.getString("sta_ssid", AUTO_STA_SSID);
+  currentStaPass = prefs.getString("sta_pass", AUTO_STA_PASS);
+  if (currentStaSsid.length() == 0) {
+    currentStaSsid = AUTO_STA_SSID;
+    currentStaPass = AUTO_STA_PASS;
+  }
   WiFi.mode(WIFI_AP_STA);
   WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  WiFi.persistent(false);
   WiFi.softAPConfig(AP_IP, AP_GATEWAY, AP_SUBNET);
   if (currentApPass.length() > 0 && currentApPass.length() < 8) currentApPass = "";
   WiFi.softAP(currentApSsid.c_str(), currentApPass.length() ? currentApPass.c_str() : nullptr);
@@ -528,7 +541,22 @@ void WifiManager::setDhcpDns(bool upstream) {
 }
 
 void WifiManager::connectSaved() {
-  if (currentStaSsid.length()) WiFi.begin(currentStaSsid.c_str(), currentStaPass.c_str());
+  if (currentStaSsid.length()) {
+    WiFi.begin(currentStaSsid.c_str(), currentStaPass.c_str());
+    Serial.printf("STA mulai konek ke %s\n", currentStaSsid.c_str());
+  }
+}
+
+void WifiManager::ensureAutoConnect() {
+  if (WiFi.status() != WL_CONNECTED) {
+    if (millis() - lastAutoTry >= 15000) {
+      lastAutoTry = millis();
+      String target = currentStaSsid.length() ? currentStaSsid : String(AUTO_STA_SSID);
+      String pass = currentStaSsid.length() ? currentStaPass : String(AUTO_STA_PASS);
+      Serial.printf("Auto reconnect STA -> %s\n", target.c_str());
+      WiFi.begin(target.c_str(), pass.c_str());
+    }
+  }
 }
 
 bool WifiManager::connectStation(const String &ssid, const String &pass) {
@@ -538,6 +566,7 @@ bool WifiManager::connectStation(const String &ssid, const String &pass) {
   currentStaSsid = ssid;
   currentStaPass = pass;
   WiFi.disconnect(false, false);
+  delay(100);
   WiFi.begin(currentStaSsid.c_str(), currentStaPass.c_str());
   return true;
 }
@@ -594,15 +623,20 @@ void WifiManager::syncClock() {
 }
 
 String WifiManager::scanJson() {
-  int count = WiFi.scanNetworks(false, true);
+  WiFi.scanDelete();
+  int count = WiFi.scanNetworks(false, true, false, 300);
   DynamicJsonDocument doc(8192);
   JsonArray arr = doc.to<JsonArray>();
-  for (int i=0; i<count && i<30; i++) {
-    JsonObject o = arr.createNestedObject();
-    o["ssid"] = WiFi.SSID(i);
-    o["rssi"] = WiFi.RSSI(i);
-    o["secure"] = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
-    o["channel"] = WiFi.channel(i);
+  if (count > 0) {
+    for (int i=0; i<count && i<30; i++) {
+      String ssid = WiFi.SSID(i);
+      if (ssid.length() == 0) continue;
+      JsonObject o = arr.createNestedObject();
+      o["ssid"] = ssid;
+      o["rssi"] = WiFi.RSSI(i);
+      o["secure"] = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
+      o["channel"] = WiFi.channel(i);
+    }
   }
   WiFi.scanDelete();
   String out;
@@ -622,6 +656,42 @@ String adminCode = ADMIN_CODE;
 uint32_t adminLastActivity = 0;
 uint32_t lastExpiryCheck = 0;
 uint32_t lastNtpRetry = 0;
+
+uint32_t led1Next = 0;
+uint32_t led2Next = 0;
+bool led1State = false;
+bool led2State = false;
+
+void setLed(int pin, bool on) {
+  digitalWrite(pin, (on ^ (LED_ACTIVE_LOW != 0)) ? HIGH : LOW);
+}
+
+void updateLeds() {
+  uint32_t now = millis();
+  bool staOk = wifiManager.staConnected();
+
+  if (staOk) {
+    if ((int32_t)(now - led1Next) >= 0) {
+      led1State = !led1State;
+      setLed(LED1_PIN, led1State);
+      uint32_t interval = 60 + (esp_random() % 180);
+      if ((esp_random() % 4) == 0) interval += 120 + (esp_random() % 200);
+      led1Next = now + interval;
+    }
+    if ((int32_t)(now - led2Next) >= 0) {
+      led2State = !led2State;
+      setLed(LED2_PIN, led2State);
+      led2Next = now + 700;
+    }
+  } else {
+    setLed(LED1_PIN, false);
+    if ((int32_t)(now - led2Next) >= 0) {
+      led2State = !led2State;
+      setLed(LED2_PIN, led2State);
+      led2Next = now + 200;
+    }
+  }
+}
 
 struct PortalSession {
   String mac;
@@ -704,8 +774,6 @@ String page(const char *head, const char *body) {
   out += FPSTR(body);
   return out;
 }
-
-void led(bool on) { digitalWrite(LED_PIN, (on ^ (LED_ACTIVE_LOW != 0)) ? HIGH : LOW); }
 
 bool adminOk(AsyncWebServerRequest *r) {
   if (adminAuthenticated && millis() - adminLastActivity < ADMIN_SESSION_MS) {
@@ -929,7 +997,11 @@ void setupRoutes() {
 
   server.on("/api/admin/scan", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
-    json(r, wifiManager.scanJson());
+    String out = wifiManager.scanJson();
+    AsyncWebServerResponse *res = r->beginResponse(200, "application/json", out);
+    res->addHeader("Cache-Control", "no-store");
+    res->addHeader("Connection", "close");
+    r->send(res);
   });
 
   server.on("/api/admin/connect", HTTP_POST, [](AsyncWebServerRequest *r){
@@ -1015,8 +1087,11 @@ void setup() {
   adminPrefs.begin("gunz-admin", false);
   adminCode = adminPrefs.getString("admin_code", ADMIN_CODE);
 
-  pinMode(LED_PIN,OUTPUT);
-  led(false);
+  pinMode(LED1_PIN, OUTPUT);
+  pinMode(LED2_PIN, OUTPUT);
+  setLed(LED1_PIN, false);
+  setLed(LED2_PIN, false);
+
   pinMode(BOOT_PIN,INPUT_PULLUP);
   delay(50);
   if (digitalRead(BOOT_PIN)==LOW) {
@@ -1056,11 +1131,12 @@ void setup() {
 
   setupRoutes();
   Serial.printf("Portal: http://%s/ (AP IP %s)\n",PORTAL_HOSTNAME,AP_IP.toString().c_str());
-  led(true);
 }
 
 void loop() {
   hybridDns.poll();
+  wifiManager.ensureAutoConnect();
+  updateLeds();
 
   if (millis() - lastExpiryCheck >= EXPIRY_CHECK_MS) {
     lastExpiryCheck = millis();
