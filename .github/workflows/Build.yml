@@ -1,4 +1,4 @@
-name: Build All ESP Firmware
+name: Build ESP32-C3 firmware
 
 on:
   push:
@@ -7,12 +7,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  prepare:
+  build:
     runs-on: ubuntu-latest
-    outputs:
-      sketch_dir: ${{ steps.source.outputs.sketch_dir }}
-      sketch_name: ${{ steps.source.outputs.sketch_name }}
-      libs: ${{ steps.detect.outputs.libs }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,6 +18,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           echo "=== Repo tree ==="
           find . -maxdepth 3 -type f -not -path './.git/*' | sort || true
 
@@ -30,6 +27,9 @@ jobs:
             echo "ERROR: No .ino found at repository root."
             exit 1
           fi
+
+          echo "=== Found .ino at root ==="
+          echo "${INO_LIST}"
 
           SKETCH=""
           BEST_SIZE=0
@@ -42,8 +42,11 @@ jobs:
             fi
           done <<< "${INO_LIST}"
 
+          echo "Selected main sketch: ${SKETCH} (size ${BEST_SIZE})"
+
           SKETCH_BASENAME="$(basename "${SKETCH}" .ino)"
           SKETCH_DIR="./${SKETCH_BASENAME}"
+
           mkdir -p "${SKETCH_DIR}"
 
           shopt -s nullglob
@@ -54,36 +57,51 @@ jobs:
           shopt -u nullglob
 
           if [ -d "./data" ]; then
+            echo "Moving data/ into sketch folder"
             mv ./data "${SKETCH_DIR}/data"
           fi
 
-          echo "=== Prepared sketch folder ==="
+          echo "SKETCH_DIR=${SKETCH_DIR}" >> "$GITHUB_ENV"
+          echo "SKETCH_PATH=${SKETCH_DIR}/${SKETCH_BASENAME}.ino" >> "$GITHUB_ENV"
+
+          echo "=== Final sketch directory ==="
           ls -la "${SKETCH_DIR}"
 
-          echo "sketch_dir=${SKETCH_DIR}" >> "$GITHUB_OUTPUT"
-          echo "sketch_name=${SKETCH_BASENAME}" >> "$GITHUB_OUTPUT"
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 core
+        shell: bash
+        run: |
+          set -euo pipefail
+          arduino-cli config init
+          arduino-cli config set library.enable_unsafe_install true
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          echo "=== Core installed ==="
+          arduino-cli core list
 
       - name: Detect required libraries from sketch includes
         id: detect
         shell: bash
         run: |
           set -euo pipefail
-          SKETCH_DIR="${{ steps.source.outputs.sketch_dir }}"
+          echo "Scanning includes in ${SKETCH_DIR} ..."
 
           grep -rhoE '^\s*#\s*include\s*[<"][^>"]+[>"]' "${SKETCH_DIR}" \
             --include='*.ino' --include='*.h' --include='*.hpp' --include='*.cpp' --include='*.c' \
             | sed -E 's/^\s*#\s*include\s*[<"]([^>"]+)[>"]/\1/' \
-            | sort -u > /tmp/all_includes.txt || true
+            | sort -u > /tmp/all_includes.txt
 
           echo "=== All includes ==="
-          cat /tmp/all_includes.txt || true
+          cat /tmp/all_includes.txt
 
-          SKIP_REGEX='^(Arduino\.h|WiFi\.h|WiFiClient\.h|WiFiClientSecure\.h|WiFiUdp\.h|WiFiMulti\.h|ESP8266WiFi\.h|ESP8266WebServer\.h|ESP8266mDNS\.h|ESP8266HTTPClient\.h|ESP8266HTTPUpdateServer\.h|ESP8266WiFiMulti\.h|IPAddress\.h|Update\.h|Preferences\.h|DNSServer\.h|WebServer\.h|WebServerSecure\.h|LittleFS\.h|FS\.h|SPI\.h|SPIFFS\.h|SD\.h|EEPROM\.h|Wire\.h|HardwareSerial\.h|SoftwareSerial\.h|BluetoothSerial\.h|BLE.*\.h|esp_.*\.h|esp_.*\.hpp|lwip/.*|soc/.*|driver/.*|hal/.*|freertos/.*|rom/.*|sys/.*|machine/.*|time\.h|std.*|stdio\.h|stdlib\.h|string\.h|math\.h|float\.h|inttypes\.h|ctype\.h|errno\.h|limits\.h|stdint\.h|stddef\.h|stdbool\.h|stdarg\.h|assert\.h|pgmspace\.h|avr/.*|util/.*|functional|vector|map|set|algorithm|iterator|memory|array|deque|list|queue|stack|tuple|utility|type_traits|numeric|new|cstdint|cstdio|cstdlib|cstring|cmath|cctype|climits|cerrno|cassert|cstdarg|ctime|chrono|thread|mutex|atomic|bitset|sstream|iostream|fstream|iomanip|ostream|istream|streambuf|locale|codecvt|regex|random|complex|valarray|exception|stdexcept|typeinfo|typeindex|initializer_list|unordered_map|unordered_set|forward_list|ratio|scoped_allocator|system_error|cfenv|cfloat|cinttypes|clocale|csetjmp|csignal|cuchar|cwchar|cwctype|ciso646|ccomplex|ctgmath|cstdalign|cstdbool|string_view|optional|variant|any|filesystem|charconv|execution|bit|compare|concepts|coroutine|numbers|ranges|span|source_location|stop_token|syncstream|version)\b'
+          SKIP_REGEX='^(Arduino\.h|WiFi\.h|WiFiClient\.h|WiFiClientSecure\.h|WiFiUdp\.h|WiFiMulti\.h|IPAddress\.h|Update\.h|Preferences\.h|DNSServer\.h|WebServer\.h|WebServerSecure\.h|LittleFS\.h|FS\.h|SPI\.h|SPIFFS\.h|SD\.h|EEPROM\.h|Wire\.h|HardwareSerial\.h|SoftwareSerial\.h|BluetoothSerial\.h|BLE.*\.h|esp_.*\.h|esp_.*\.hpp|soc/.*|driver/.*|hal/.*|freertos/.*|rom/.*|sys/.*|machine/.*|time\.h|std.*|stdio\.h|stdlib\.h|string\.h|math\.h|float\.h|inttypes\.h|ctype\.h|errno\.h|limits\.h|stdint\.h|stddef\.h|stdbool\.h|stdarg\.h|assert\.h|pgmspace\.h|avr/.*|util/.*|functional|vector|map|set|algorithm|iterator|memory|array|deque|list|queue|stack|tuple|utility|type_traits|numeric|new|cstdint|cstdio|cstdlib|cstring|cmath|cctype|climits|cerrno|cassert|cstdarg|ctime|chrono|thread|mutex|atomic|bitset|sstream|iostream|fstream|iomanip|ostream|istream|streambuf|locale|codecvt|regex|random|complex|valarray|exception|stdexcept|typeinfo|typeindex|initializer_list|unordered_map|unordered_set|forward_list|ratio|scoped_allocator|system_error|cfenv|cfloat|cinttypes|clocale|csetjmp|csignal|cuchar|cwchar|cwctype|ciso646|ccomplex|ctgmath|cstdalign|cstdbool|string_view|optional|variant|any|filesystem|charconv|execution|bit|compare|concepts|coroutine|numbers|ranges|span|source_location|stop_token|syncstream|version)\b'
 
           RAW_LIBS="$(grep -vE "^(${SKIP_REGEX})" /tmp/all_includes.txt || true)"
 
           echo "=== Candidate library headers ==="
-          echo "${RAW_LIBS}" || true
+          echo "${RAW_LIBS}"
 
           : > /tmp/libs_to_install.txt
           while IFS= read -r hdr; do
@@ -110,107 +128,30 @@ jobs:
           done <<< "${RAW_LIBS}"
 
           sort -u -o /tmp/libs_to_install.txt /tmp/libs_to_install.txt
+
           echo "=== Libraries to install ==="
           cat /tmp/libs_to_install.txt || true
 
           LIBS="$(tr '\n' ' ' < /tmp/libs_to_install.txt)"
-          echo "libs=${LIBS}" >> "$GITHUB_OUTPUT"
-
-  build:
-    needs: prepare
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # ===== ESP8266 =====
-          - name: esp8266-generic
-            core: esp8266:esp8266
-            fqbn: esp8266:esp8266:generic:eesz=4M1M,xtal=160,lvl=Disabled,ip=lm2f
-          - name: esp8266-nodemcuv2
-            core: esp8266:esp8266
-            fqbn: esp8266:esp8266:nodemcuv2:xtal=160,ip=lm2f
-          - name: esp8266-d1_mini
-            core: esp8266:esp8266
-            fqbn: esp8266:esp8266:d1_mini:xtal=160,ip=lm2f
-
-          # ===== ESP32 Classic =====
-          - name: esp32-dev
-            core: esp32:esp32
-            fqbn: esp32:esp32:esp32:PartitionScheme=default
-          - name: esp32-s3
-            core: esp32:esp32
-            fqbn: esp32:esp32:esp32s3:PartitionScheme=default
-
-          # ===== ESP32-C3 / C6 =====
-          - name: esp32-c3
-            core: esp32:esp32
-            fqbn: esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio,PartitionScheme=default
-          - name: esp32-c6
-            core: esp32:esp32
-            fqbn: esp32:esp32:esp32c6:PartitionScheme=default
-
-          # ===== ESP32-S2 =====
-          - name: esp32-s2
-            core: esp32:esp32
-            fqbn: esp32:esp32:esp32s2:PartitionScheme=default
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Arduino CLI
-        uses: arduino/setup-arduino-cli@v2
-
-      - name: Prepare sketch directory (per runner)
-        shell: bash
-        run: |
-          set -euo pipefail
-          SKETCH_DIR="${{ needs.prepare.outputs.sketch_dir }}"
-          SKETCH_NAME="${{ needs.prepare.outputs.sketch_name }}"
-
-          # Di runner baru, folder hasil prepare belum ada, jadi buat ulang dari root repo
-          mkdir -p "${SKETCH_DIR}"
-          shopt -s nullglob
-          for f in *.ino *.h *.hpp *.cpp *.c; do
-            [ -f "$f" ] || continue
-            mv "$f" "${SKETCH_DIR}/"
-          done
-          shopt -u nullglob
-
-          if [ -d "./data" ]; then
-            mv ./data "${SKETCH_DIR}/data"
-          fi
-
-          # Pastikan SKETCH_DIR tersedia untuk step berikutnya
-          echo "SKETCH_DIR=${SKETCH_DIR}" >> "$GITHUB_ENV"
-          echo "SKETCH_NAME=${SKETCH_NAME}" >> "$GITHUB_ENV"
-          ls -la "${SKETCH_DIR}"
-
-      - name: Install cores
-        shell: bash
-        run: |
-          set -euo pipefail
-          arduino-cli config init
-          arduino-cli config set library.enable_unsafe_install true
-          arduino-cli config add board_manager.additional_urls \
-            https://arduino.esp8266.com/stable/package_esp8266com_index.json
-          arduino-cli core update-index
-          arduino-cli core install ${{ matrix.core }}
+          echo "LIBS=${LIBS}" >> "$GITHUB_ENV"
 
       - name: Clean old conflicting libraries
         shell: bash
         run: |
-          rm -rf ~/Arduino/libraries/ESPAsyncWebServer \
-                 ~/Arduino/libraries/AsyncTCP \
-                 ~/Arduino/libraries/ESPAsyncTCP \
-                 ~/Arduino/libraries/ArduinoJson || true
+          set -euo pipefail
+          rm -rf ~/Arduino/libraries/ESPAsyncWebServer
+          rm -rf ~/Arduino/libraries/AsyncTCP
+          rm -rf ~/Arduino/libraries/ESPAsyncTCP
+          rm -rf ~/Arduino/libraries/ESPAsyncWebServer-master
+          rm -rf ~/Arduino/libraries/AsyncTCP-master
+          rm -rf ~/Arduino/libraries/ArduinoJson
+          echo "Old libraries cleaned."
 
       - name: Install required libraries
         shell: bash
         run: |
           set -euo pipefail
-          LIBS="${{ needs.prepare.outputs.libs }}"
+          echo "Installing: ${LIBS:-<none>}"
           if [ -z "${LIBS:-}" ]; then
             echo "No external libraries detected."
             exit 0
@@ -230,27 +171,44 @@ jobs:
             fi
           done
 
-      - name: Compile
+          echo "=== Installed libraries ==="
+          arduino-cli lib list
+
+      - name: Compile ESP32-C3
         shell: bash
         run: |
           set -euo pipefail
-          OUT_DIR="./build-${{ matrix.name }}"
-          mkdir -p "${OUT_DIR}"
           arduino-cli compile --verbose \
-            --fqbn '${{ matrix.fqbn }}' \
-            --output-dir "${OUT_DIR}" \
-            "${SKETCH_DIR}"
+            --fqbn 'esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio,PartitionScheme=default' \
+            --output-dir ./build "$SKETCH_DIR"
 
-      - name: List artifacts
+      - name: Build LittleFS image when tool is available
         shell: bash
         run: |
-          find "./build-${{ matrix.name }}" -type f -printf '%s %p\n' | sort -nr || true
+          set -euo pipefail
+          DATA_DIR="$SKETCH_DIR/data"
+          mkdir -p ./build
+          if [ -d "$DATA_DIR" ] && find "$DATA_DIR" -type f -print -quit | grep -q .; then
+            if command -v mklittlefs >/dev/null 2>&1; then
+              mklittlefs -c "$DATA_DIR" -p 256 -b 4096 -s 1441792 ./build/littlefs.bin
+            else
+              echo 'mklittlefs unavailable; skipping optional LittleFS image.'
+            fi
+          else
+            echo 'No LittleFS data files; runtime creates an empty voucher database.'
+          fi
 
-      - name: Upload artifact
+      - name: List build artifacts
+        shell: bash
+        run: |
+          echo "=== Build artifacts ==="
+          find ./build -type f -printf '%s %p\n' | sort -nr || true
+
+      - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: firmware-${{ matrix.name }}
+          name: firmware-esp32c3
           path: |
-            build-${{ matrix.name }}/**/*.bin
-            build-${{ matrix.name }}/*.bin
-          if-no-files-found: warn
+            build/**/*.bin
+            build/*.bin
+          if-no-files-found: error
