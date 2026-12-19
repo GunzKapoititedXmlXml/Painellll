@@ -31,7 +31,7 @@
 
 #define MAX_VOUCHER_SECONDS  43200UL
 #define DEFAULT_VOUCHER_SECONDS 43200UL
-#define EXPIRY_CHECK_MS      5000UL
+#define EXPIRY_CHECK_MS      3000UL
 #define NTP_SERVER_1         "pool.ntp.org"
 #define NTP_SERVER_2         "time.google.com"
 #define TZ_INFO              "WIB-7"
@@ -205,7 +205,7 @@ public:
       up.sin_addr.s_addr = up1;
       sendto(sock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
 
-      struct timeval tv = { 3, 0 };
+      struct timeval tv = { 2, 0 };
       fd_set fds; FD_ZERO(&fds); FD_SET(sock, &fds);
       if (select(sock+1, &fds, NULL, NULL, &tv) > 0) {
         int r = recv(sock, respBuf, sizeof(respBuf), 0);
@@ -215,7 +215,7 @@ public:
           up.sin_addr.s_addr = up2;
           sendto(sock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
           fd_set fds2; FD_ZERO(&fds2); FD_SET(sock, &fds2);
-          struct timeval tv2 = { 3, 0 };
+          struct timeval tv2 = { 2, 0 };
           if (select(sock+1, &fds2, NULL, NULL, &tv2) > 0) {
             int r2 = recv(sock, respBuf, sizeof(respBuf), 0);
             if (r2 > 0) sendto(sock, respBuf, r2, 0, (struct sockaddr*)&client, clen);
@@ -511,6 +511,7 @@ void WifiManager::begin(DNSServer &dns) {
   WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
   WiFi.persistent(false);
+  esp_wifi_set_ps(WIFI_PS_NONE);
   WiFi.softAPConfig(AP_IP, AP_GATEWAY, AP_SUBNET);
   if (currentApPass.length() > 0 && currentApPass.length() < 8) currentApPass = "";
   WiFi.softAP(currentApSsid.c_str(), currentApPass.length() ? currentApPass.c_str() : nullptr);
@@ -612,6 +613,7 @@ void WifiManager::onStationGotIp() {
   }
   hasInternet = true;
   syncClock();
+  if (!natActive) enableNapt();
 }
 
 void WifiManager::updateInternetStatus() {
@@ -1147,22 +1149,18 @@ void loop() {
     bool anyUsedVoucher = vouchers.hasAnyUsed();
     bool staOnline = wifiManager.staConnected();
 
-    if (anyUsedVoucher && staOnline && !wifiManager.naptEnabled()) {
+    if (staOnline && !wifiManager.naptEnabled()) {
       wifiManager.enableNapt();
-      Serial.println("NAPT ON (ada voucher aktif)");
-    } else if (!anyUsedVoucher && wifiManager.naptEnabled()) {
+    }
+    if (!staOnline && wifiManager.naptEnabled()) {
       wifiManager.disableNapt();
-      Serial.println("NAPT OFF (tidak ada voucher aktif)");
     }
 
-    wifiManager.setDhcpDns(anyUsedVoucher);
+    wifiManager.setDhcpDns(true);
 
-    if (anyUsedVoucher && hybridDns.isCaptive()) {
+    if (hybridDns.isCaptive()) {
       hybridDns.setCaptiveMode(false);
       Serial.println("DNS mode -> forward (upstream)");
-    } else if (!anyUsedVoucher && !hybridDns.isCaptive()) {
-      hybridDns.setCaptiveMode(true);
-      Serial.println("DNS mode -> captive (AP_IP)");
     }
   }
 
