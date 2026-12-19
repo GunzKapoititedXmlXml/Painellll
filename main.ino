@@ -163,74 +163,84 @@ public:
     captiveIp = apIp;
     up1 = ipaddr_addr(upstream1);
     up2 = ipaddr_addr(upstream2);
-    sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (sock < 0) { Serial.println("HybridDns: socket fail"); return; }
+    downSock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    upSock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (downSock < 0 || upSock < 0) {
+      Serial.println("HybridDns: socket fail");
+      if (downSock >= 0) close(downSock);
+      if (upSock >= 0) close(upSock);
+      downSock = upSock = -1;
+      return;
+    }
     int opt = 1;
-    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    setsockopt(downSock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
     struct sockaddr_in addr = {};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(53);
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    if (bind(sock, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+    if (bind(downSock, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
       Serial.println("HybridDns: bind fail");
-      close(sock); sock = -1; return;
+      close(downSock); close(upSock);
+      downSock = upSock = -1;
+      return;
     }
-    fcntl(sock, F_SETFL, O_NONBLOCK);
+    fcntl(downSock, F_SETFL, O_NONBLOCK);
+    fcntl(upSock, F_SETFL, O_NONBLOCK);
     Serial.println("HybridDns aktif di port 53");
   }
 
-  void setCaptiveMode(bool on) { captive = on; }
+  void setCaptiveMode(bool on) {
+    captive = on;
+    forwardCount = 0;
+  }
   bool isCaptive() const { return captive; }
 
   void poll() {
-    if (sock < 0) return;
+    if (downSock < 0 || upSock < 0) return;
     uint8_t buf[512];
     struct sockaddr_in client;
     socklen_t clen = sizeof(client);
-    int n = recvfrom(sock, buf, sizeof(buf), 0, (struct sockaddr*)&client, &clen);
-    if (n <= 0) return;
-
-    if (captive) {
-      if (n < 12) return;
-      uint16_t qtype = (buf[n-4] << 8) | buf[n-3];
-      if (qtype != 1) return;
-      int respLen = buildCaptiveResponse(buf, n, respBuf);
-      if (respLen > 0) {
-        sendto(sock, respBuf, respLen, 0, (struct sockaddr*)&client, clen);
-      }
-    } else {
-      struct sockaddr_in up = {};
-      up.sin_family = AF_INET;
-      up.sin_port = htons(53);
-      up.sin_addr.s_addr = up1;
-      sendto(sock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
-
-      struct timeval tv = { 2, 0 };
-      fd_set fds; FD_ZERO(&fds); FD_SET(sock, &fds);
-      if (select(sock+1, &fds, NULL, NULL, &tv) > 0) {
-        int r = recv(sock, respBuf, sizeof(respBuf), 0);
-        if (r > 0) {
-          sendto(sock, respBuf, r, 0, (struct sockaddr*)&client, clen);
-        } else {
-          up.sin_addr.s_addr = up2;
-          sendto(sock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
-          fd_set fds2; FD_ZERO(&fds2); FD_SET(sock, &fds2);
-          struct timeval tv2 = { 2, 0 };
-          if (select(sock+1, &fds2, NULL, NULL, &tv2) > 0) {
-            int r2 = recv(sock, respBuf, sizeof(respBuf), 0);
-            if (r2 > 0) sendto(sock, respBuf, r2, 0, (struct sockaddr*)&client, clen);
+    int n = recvfrom(downSock, buf, sizeof(buf), 0, (struct sockaddr*)&client, &clen);
+    if (n > 0) {
+      if (captive) {
+        if (n >= 12) {
+          uint16_t qtype = (buf[n-4] << 8) | buf[n-3];
+          if (qtype == 1) {
+            int respLen = buildCaptiveResponse(buf, n, respBuf);
+            if (respLen > 0) {
+              sendto(downSock, respBuf, respLen, 0, (struct sockaddr*)&client, clen);
+            }
           }
         }
+      } else {
+        struct sockaddr_in up = {};
+        up.sin_family = AF_INET;
+        up.sin_port = htons(53);
+        up.sin_addr.s_addr = up1;
+        sendto(upSock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
+        up.sin_addr.s_addr = up2;
+        sendto(upSock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
+        forwardCount++;
+      }
+    }
+
+    if (!captive) {
+      int r = recvfrom(upSock, respBuf, sizeof(respBuf), 0, NULL, NULL);
+      if (r > 0) {
+        sendto(downSock, respBuf, r, 0, (struct sockaddr*)&client, clen);
       }
     }
   }
 
 private:
-  int sock = -1;
+  int downSock = -1;
+  int upSock = -1;
   IPAddress captiveIp;
   uint32_t up1 = 0, up2 = 0;
   bool captive = true;
   uint8_t respBuf[512];
+  uint32_t forwardCount = 0;
+  struct sockaddr_in client = {};
 
   int buildCaptiveResponse(const uint8_t* query, int qlen, uint8_t* out) {
     if (qlen < 12 + 5) return 0;
@@ -549,8 +559,8 @@ void WifiManager::connectSaved() {
 }
 
 void WifiManager::ensureAutoConnect() {
-  if (WiFi.status() != WL_CONNECTED) {
-    if (millis() - lastAutoTry >= 15000) {
+  if (WiFi.status() == WL_DISCONNECTED) {
+    if (millis() - lastAutoTry >= 30000) {
       lastAutoTry = millis();
       String target = currentStaSsid.length() ? currentStaSsid : String(AUTO_STA_SSID);
       String pass = currentStaSsid.length() ? currentStaPass : String(AUTO_STA_PASS);
@@ -566,6 +576,7 @@ bool WifiManager::connectStation(const String &ssid, const String &pass) {
   prefs.putString("sta_pass", pass);
   currentStaSsid = ssid;
   currentStaPass = pass;
+  lastAutoTry = millis();
   WiFi.disconnect(false, false);
   delay(100);
   WiFi.begin(currentStaSsid.c_str(), currentStaPass.c_str());
@@ -1156,16 +1167,23 @@ void loop() {
       wifiManager.disableNapt();
     }
 
-    wifiManager.setDhcpDns(true);
-
-    if (hybridDns.isCaptive()) {
-      hybridDns.setCaptiveMode(false);
-      Serial.println("DNS mode -> forward (upstream)");
+    if (anyUsedVoucher && staOnline) {
+      wifiManager.setDhcpDns(true);
+      if (hybridDns.isCaptive()) {
+        hybridDns.setCaptiveMode(false);
+        Serial.println("DNS mode -> forward (upstream)");
+      }
+    } else {
+      wifiManager.setDhcpDns(false);
+      if (!hybridDns.isCaptive()) {
+        hybridDns.setCaptiveMode(true);
+        Serial.println("DNS mode -> captive (AP_IP)");
+      }
     }
   }
 
   if (nowEpochGlobal() == 0 && wifiManager.staConnected()) {
-    if (millis() - lastNtpRetry >= 30000) {
+    if (millis() - lastNtpRetry >= 10000) {
       lastNtpRetry = millis();
       wifiManager.syncClock();
       Serial.println("Retry NTP sync...");
@@ -1173,5 +1191,5 @@ void loop() {
   }
 
   if (adminAuthenticated && millis()-adminLastActivity >= ADMIN_SESSION_MS) adminAuthenticated=false;
-  delay(2);
+  delay(1);
 }
