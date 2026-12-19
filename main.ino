@@ -110,6 +110,7 @@ public:
   void fillJson(JsonArray arr) const;
   uint64_t remaining(const Voucher &v) const;
   bool isActiveCode(const String &code, uint64_t &expiresAt) const;
+  bool hasAnyUsed() const;
   const std::vector<Voucher>& all() const { return vouchers; }
   size_t count() const { return vouchers.size(); }
 private:
@@ -451,6 +452,7 @@ void VoucherManager::purgeExpired() {
 uint64_t VoucherManager::remaining(const Voucher &v) const {
   if (v.status != "used" || !v.expiresAt) return 0;
   const uint64_t now = nowEpoch();
+  if (now == 0) return v.duration;
   return now >= v.expiresAt ? 0 : v.expiresAt - now;
 }
 
@@ -465,6 +467,13 @@ bool VoucherManager::isActiveCode(const String &code, uint64_t &expiresAt) const
   return false;
 }
 
+bool VoucherManager::hasAnyUsed() const {
+  for (const auto &v : vouchers) {
+    if (v.status == "used") return true;
+  }
+  return false;
+}
+
 void VoucherManager::fillJson(JsonArray arr) const {
   for (const auto &v : vouchers) {
     JsonObject o = arr.createNestedObject();
@@ -474,7 +483,9 @@ void VoucherManager::fillJson(JsonArray arr) const {
     o["createdAt"] = v.createdAt;
     o["activatedAt"] = v.activatedAt;
     o["expiresAt"] = v.expiresAt;
-    o["remaining"] = remaining(v);
+    uint64_t rem = remaining(v);
+    if (rem > MAX_VOUCHER_SECONDS) rem = MAX_VOUCHER_SECONDS;
+    o["remaining"] = rem;
   }
 }
 
@@ -1057,22 +1068,23 @@ void loop() {
     purgePortalSessions();
     wifiManager.updateInternetStatus();
 
-    bool anyActive = !portalSessions.empty();
+    bool anyUsedVoucher = vouchers.hasAnyUsed();
+    bool staOnline = wifiManager.staConnected();
 
-    if (anyActive && wifiManager.staConnected() && !wifiManager.naptEnabled()) {
+    if (anyUsedVoucher && staOnline && !wifiManager.naptEnabled()) {
       wifiManager.enableNapt();
-      Serial.println("NAPT ON (ada sesi aktif)");
-    } else if (!anyActive && wifiManager.naptEnabled()) {
+      Serial.println("NAPT ON (ada voucher aktif)");
+    } else if (!anyUsedVoucher && wifiManager.naptEnabled()) {
       wifiManager.disableNapt();
-      Serial.println("NAPT OFF (tidak ada sesi aktif)");
+      Serial.println("NAPT OFF (tidak ada voucher aktif)");
     }
 
-    wifiManager.setDhcpDns(anyActive);
+    wifiManager.setDhcpDns(anyUsedVoucher);
 
-    if (anyActive && hybridDns.isCaptive()) {
+    if (anyUsedVoucher && hybridDns.isCaptive()) {
       hybridDns.setCaptiveMode(false);
       Serial.println("DNS mode -> forward (upstream)");
-    } else if (!anyActive && !hybridDns.isCaptive()) {
+    } else if (!anyUsedVoucher && !hybridDns.isCaptive()) {
       hybridDns.setCaptiveMode(true);
       Serial.println("DNS mode -> captive (AP_IP)");
     }
