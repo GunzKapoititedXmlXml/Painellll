@@ -12,6 +12,8 @@
 #include <esp_netif.h>
 #include <esp_wifi.h>
 #include <pgmspace.h>
+#include <lwip/sockets.h>
+#include <lwip/inet.h>
 
 #define DEVICE_NAME          "HOTSPOT VOUCHER"
 #define PORTAL_HOSTNAME      "hotspot.login.vcr"
@@ -26,7 +28,7 @@
 #define LED_ACTIVE_LOW       1
 #define MAX_VOUCHER_SECONDS  43200UL
 #define DEFAULT_VOUCHER_SECONDS 43200UL
-#define EXPIRY_CHECK_MS      10000UL
+#define EXPIRY_CHECK_MS      5000UL
 #define NTP_SERVER_1         "pool.ntp.org"
 #define NTP_SERVER_2         "time.google.com"
 #define TZ_INFO              "WIB-7"
@@ -37,8 +39,9 @@
 #define MAX_GENERATE_QTY     50
 #define ADMIN_SESSION_MS     1800000UL
 #define PORTAL_SESSION_MS    43200000UL
+#define UPSTREAM_DNS_1       "8.8.8.8"
+#define UPSTREAM_DNS_2       "1.1.1.1"
 
-// ====================== FRONTEND ASSETS ======================
 static const char STYLE_JS[] PROGMEM = R"HSP(
 <style>
 :root{--bg:#090b0e;--panel:#15191e;--line:#343b43;--muted:#aab2bb;--cyan:#38bdf8;--blue:#2563eb;--green:#22c55e;--red:#fb7185}*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,system-ui,Arial,sans-serif;color:#f3f4f6;background-color:#090b0e;background-image:linear-gradient(45deg,rgba(255,255,255,.035) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.035) 75%),linear-gradient(45deg,rgba(255,255,255,.035) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.035) 75%),linear-gradient(135deg,#171b20,#080a0d 55%,#1b2026);background-position:0 0,6px 6px,0 0;background-size:12px 12px,12px 12px,100% 100%;background-attachment:fixed}a{color:inherit;text-decoration:none}.wrap{width:min(1100px,94%);margin:auto;padding:28px 0}.brand{font-weight:900;letter-spacing:1.5px;font-size:22px}.sub{color:var(--muted);font-size:13px;margin-top:5px}.card{background:rgba(18,22,27,.96);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 18px 45px #0005;margin:16px 0}.login{width:min(440px,94vw);margin:8vh auto}.center{text-align:center}.logo{font-size:42px;margin:8px}.input,select{width:100%;padding:15px 16px;border-radius:12px;border:1px solid #385071;background:#101419;color:#fff;font-size:16px;margin:8px 0 14px;outline:none}.btn{border:0;border-radius:12px;padding:13px 17px;color:white;font-weight:800;background:linear-gradient(110deg,var(--cyan),var(--blue));cursor:pointer;transition:.2s;display:inline-flex;justify-content:center;align-items:center;gap:8px}.btn:hover{transform:translateY(-2px);filter:brightness(1.12)}.btn.secondary{background:#263c5d}.btn.danger{background:linear-gradient(110deg,#fb7185,#e11d48)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.tile{padding:20px;border-radius:16px;background:linear-gradient(145deg,rgba(42,48,55,.96),rgba(17,20,24,.98));border:1px solid #3a424b;min-height:118px}.tile b{display:block;margin:8px 0}.muted{color:var(--muted)}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-right:7px}.dot.on{background:var(--green);box-shadow:0 0 12px var(--green)}.badge{padding:5px 9px;border-radius:99px;font-size:12px;font-weight:800;background:#334155}.badge.active{background:#14532d;color:#bbf7d0}.badge.used{background:#713f12;color:#fde68a}.badge.expired{background:#7f1d1d;color:#fecaca}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:12px;border-bottom:1px solid #293d5b;font-size:13px}th{color:#9fb1cc}small{color:var(--muted)}.notice{padding:12px;border-radius:12px;margin:12px 0;background:#122d49}.error{background:#4c1d2b;color:#fecdd3}.success{background:#123b30;color:#bbf7d0}.spin{display:none;width:16px;height:16px;border:2px solid #ffffff66;border-top-color:white;border-radius:50%;animation:rot .7s linear infinite}@keyframes rot{to{transform:rotate(360deg)}}.wifi{padding:14px;border:1px solid var(--line);border-radius:12px;margin:8px 0}.wifi button{float:right}.footer{text-align:center;color:#7287a7;font-size:12px;padding:22px}.login-scene{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(circle at 50% 0%,#12365a 0,transparent 48%),rgba(18,22,27,.94)}.login-scene:before,.login-scene:after{content:"";position:absolute;z-index:-1;width:280px;height:280px;border:1px solid #38bdf833;border-radius:50%;left:50%;top:38%;transform:translate(-50%,-50%);animation:wave 4s ease-out infinite}.login-scene:after{animation-delay:2s}.wifi-mark{width:76px;height:76px;margin:8px auto 14px;filter:drop-shadow(0 0 12px #38bdf899);animation:float 3s ease-in-out infinite}.login-glow{position:fixed;inset:-40%;z-index:-1;pointer-events:none;background:conic-gradient(from 0deg,transparent,#0e749055,transparent,#2563eb44,transparent);filter:blur(70px);animation:orbit 18s linear infinite}@keyframes wave{0%{width:70px;height:70px;opacity:.75}100%{width:360px;height:360px;opacity:0}}@keyframes float{50%{transform:translateY(-8px)}}@keyframes orbit{to{transform:rotate(360deg)}}.wifi-choice{display:block;width:100%;text-align:left;background:#111a25;border:1px solid #334155;border-radius:12px;padding:14px;margin:8px 0;color:#fff;cursor:pointer}.wifi-choice.selected{border-color:#38bdf8;background:#12304a}.wifi-meta{display:block;color:#aab2bb;font-size:12px;margin-top:5px}.hidden{display:none!important}
@@ -88,7 +91,6 @@ tick();
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && !pollTimer) tick(); });
 </script></body></html>)HSP";
 
-// ====================== DATA STRUCTURES ======================
 struct Voucher {
   String code;
   uint32_t duration;
@@ -136,6 +138,7 @@ public:
   bool enableNapt();
   bool disableNapt();
   void updateInternetStatus();
+  void setDhcpDns(bool upstream);
 private:
   Preferences prefs;
   String currentApSsid, currentApPass, currentStaSsid, currentStaPass;
@@ -143,9 +146,115 @@ private:
   bool hasInternet = false;
   uint32_t lastInternetCheck = 0;
   DNSServer *dnsServer = nullptr;
+  bool dhcpDnsUpstream = false;
 };
 
-// ====================== HELPERS ======================
+class HybridDns {
+public:
+  void begin(IPAddress apIp, const char* upstream1, const char* upstream2) {
+    captiveIp = apIp;
+    up1 = ipaddr_addr(upstream1);
+    up2 = ipaddr_addr(upstream2);
+    sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (sock < 0) { Serial.println("HybridDns: socket fail"); return; }
+    int opt = 1;
+    setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    struct sockaddr_in addr = {};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(53);
+    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (bind(sock, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+      Serial.println("HybridDns: bind fail");
+      close(sock); sock = -1; return;
+    }
+    fcntl(sock, F_SETFL, O_NONBLOCK);
+    Serial.println("HybridDns aktif di port 53");
+  }
+
+  void setCaptiveMode(bool on) { captive = on; }
+  bool isCaptive() const { return captive; }
+
+  void poll() {
+    if (sock < 0) return;
+    uint8_t buf[512];
+    struct sockaddr_in client;
+    socklen_t clen = sizeof(client);
+    int n = recvfrom(sock, buf, sizeof(buf), 0, (struct sockaddr*)&client, &clen);
+    if (n <= 0) return;
+
+    if (captive) {
+      if (n < 12) return;
+      uint16_t qtype = (buf[n-4] << 8) | buf[n-3];
+      if (qtype != 1) return;
+      int respLen = buildCaptiveResponse(buf, n, respBuf);
+      if (respLen > 0) {
+        sendto(sock, respBuf, respLen, 0, (struct sockaddr*)&client, clen);
+      }
+    } else {
+      struct sockaddr_in up = {};
+      up.sin_family = AF_INET;
+      up.sin_port = htons(53);
+      up.sin_addr.s_addr = up1;
+      sendto(sock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
+
+      struct timeval tv = { 3, 0 };
+      fd_set fds; FD_ZERO(&fds); FD_SET(sock, &fds);
+      if (select(sock+1, &fds, NULL, NULL, &tv) > 0) {
+        int r = recv(sock, respBuf, sizeof(respBuf), 0);
+        if (r > 0) {
+          sendto(sock, respBuf, r, 0, (struct sockaddr*)&client, clen);
+        } else {
+          up.sin_addr.s_addr = up2;
+          sendto(sock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
+          fd_set fds2; FD_ZERO(&fds2); FD_SET(sock, &fds2);
+          struct timeval tv2 = { 3, 0 };
+          if (select(sock+1, &fds2, NULL, NULL, &tv2) > 0) {
+            int r2 = recv(sock, respBuf, sizeof(respBuf), 0);
+            if (r2 > 0) sendto(sock, respBuf, r2, 0, (struct sockaddr*)&client, clen);
+          }
+        }
+      }
+    }
+  }
+
+private:
+  int sock = -1;
+  IPAddress captiveIp;
+  uint32_t up1 = 0, up2 = 0;
+  bool captive = true;
+  uint8_t respBuf[512];
+
+  int buildCaptiveResponse(const uint8_t* query, int qlen, uint8_t* out) {
+    if (qlen < 12 + 5) return 0;
+    int pos = 12;
+    while (pos < qlen && query[pos] != 0) {
+      if ((query[pos] & 0xC0) == 0xC0) { pos += 2; break; }
+      pos += 1 + query[pos];
+    }
+    if (pos >= qlen) return 0;
+    if (query[pos] == 0) pos++;
+    if (pos + 4 > qlen) return 0;
+    int qend = pos + 4;
+
+    memcpy(out, query, 2);
+    out[2] = 0x81; out[3] = 0x80;
+    out[4] = 0x00; out[5] = 0x01;
+    out[6] = 0x00; out[7] = 0x01;
+    out[8] = 0x00; out[9] = 0x00;
+    out[10] = 0x00; out[11] = 0x00;
+    memcpy(out + 12, query + 12, qend - 12);
+    int p = qend;
+    out[p++] = 0xC0; out[p++] = 0x0C;
+    out[p++] = 0x00; out[p++] = 0x01;
+    out[p++] = 0x00; out[p++] = 0x01;
+    out[p++] = 0x00; out[p++] = 0x00; out[p++] = 0x00; out[p++] = 0x3C;
+    out[p++] = 0x00; out[p++] = 0x04;
+    out[p++] = captiveIp[0]; out[p++] = captiveIp[1];
+    out[p++] = captiveIp[2]; out[p++] = captiveIp[3];
+    return p;
+  }
+};
+
 static uint64_t nowEpochGlobal() {
   time_t now = time(nullptr);
   return now > 1700000000 ? static_cast<uint64_t>(now) : 0;
@@ -153,7 +262,6 @@ static uint64_t nowEpochGlobal() {
 
 uint64_t VoucherManager::nowEpoch() const { return nowEpochGlobal(); }
 
-// ====================== VOUCHER MANAGER ======================
 bool VoucherManager::loadFile(const char *path, std::vector<Voucher> &target) {
   if (!LittleFS.exists(path)) return false;
   File f = LittleFS.open(path, "r");
@@ -370,7 +478,6 @@ void VoucherManager::fillJson(JsonArray arr) const {
   }
 }
 
-// ====================== WIFI MANAGER ======================
 void WifiManager::begin(DNSServer &dns) {
   dnsServer = &dns;
   prefs.begin("hotspot-vcr", false);
@@ -383,7 +490,7 @@ void WifiManager::begin(DNSServer &dns) {
   WiFi.softAPConfig(AP_IP, AP_GATEWAY, AP_SUBNET);
   if (currentApPass.length() > 0 && currentApPass.length() < 8) currentApPass = "";
   WiFi.softAP(currentApSsid.c_str(), currentApPass.length() ? currentApPass.c_str() : nullptr);
-  dns.start(53, "*", AP_IP);
+  setDhcpDns(false);
   WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) onStationGotIp();
     else if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
@@ -391,6 +498,22 @@ void WifiManager::begin(DNSServer &dns) {
       if (natActive) disableNapt();
     }
   });
+}
+
+void WifiManager::setDhcpDns(bool upstream) {
+  if (dhcpDnsUpstream == upstream) return;
+  esp_netif_t *ap = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+  if (!ap) return;
+  esp_netif_dhcps_stop(ap);
+  esp_netif_dns_info_t dns;
+  dns.ip.type = ESP_IPADDR_TYPE_V4;
+  dns.ip.u_addr.ip4.addr = upstream ? ipaddr_addr(UPSTREAM_DNS_1) : (uint32_t)AP_IP;
+  esp_netif_set_dns_info(ap, ESP_NETIF_DNS_MAIN, &dns);
+  esp_netif_dhcps_option(ap, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER,
+                         &dns.ip.u_addr.ip4, sizeof(esp_ip4_addr_t));
+  esp_netif_dhcps_start(ap);
+  dhcpDnsUpstream = upstream;
+  Serial.printf("DHCP DNS -> %s\n", upstream ? UPSTREAM_DNS_1 : AP_IP.toString().c_str());
 }
 
 void WifiManager::connectSaved() {
@@ -420,9 +543,15 @@ bool WifiManager::setAccessPoint(const String &ssid, const String &pass) {
 
 bool WifiManager::enableNapt() {
   esp_netif_t *ap = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
-  if (!ap) return false;
+  if (!ap) { Serial.println("NAPT: AP netif tidak ditemukan"); return false; }
   esp_err_t r = esp_netif_napt_enable(ap);
-  natActive = (r == ESP_OK);
+  if (r != ESP_OK) {
+    Serial.printf("NAPT enable FAILED: %d (%s)\n", (int)r, esp_err_to_name(r));
+    natActive = false;
+  } else {
+    Serial.println("NAPT enable OK");
+    natActive = true;
+  }
   return natActive;
 }
 
@@ -436,12 +565,16 @@ bool WifiManager::disableNapt() {
 
 void WifiManager::onStationGotIp() {
   Serial.printf("STA got IP: %s\n", WiFi.localIP().toString().c_str());
+  esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+  if (sta) {
+    esp_netif_set_default_netif(sta);
+    Serial.println("STA set as default netif");
+  }
   hasInternet = true;
   syncClock();
 }
 
 void WifiManager::updateInternetStatus() {
-  // Cek apakah STA masih terhubung dan IP masih valid
   hasInternet = (WiFi.status() == WL_CONNECTED) && (WiFi.localIP() != IPAddress(0,0,0,0));
 }
 
@@ -466,9 +599,9 @@ String WifiManager::scanJson() {
   return out;
 }
 
-// ====================== GLOBALS ======================
 AsyncWebServer server(80);
 DNSServer dnsServer;
+HybridDns hybridDns;
 VoucherManager vouchers;
 WifiManager wifiManager;
 bool adminAuthenticated = false;
@@ -479,7 +612,6 @@ uint32_t adminLastActivity = 0;
 uint32_t lastExpiryCheck = 0;
 uint32_t lastNtpRetry = 0;
 
-// ====================== PORTAL SESSION ======================
 struct PortalSession {
   String mac;
   String ip;
@@ -553,7 +685,6 @@ void purgePortalSessions() {
   }
 }
 
-// ====================== UI HELPERS ======================
 String page(const char *head, const char *body) {
   String out;
   out.reserve(12000);
@@ -578,66 +709,55 @@ void redirectToPortal(AsyncWebServerRequest *r) {
   AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Login portal");
   res->addHeader("Location", String("http://") + PORTAL_HOSTNAME + "/");
   res->addHeader("Cache-Control", "no-store");
+  res->addHeader("Connection", "close");
   r->send(res);
 }
 
 void json(AsyncWebServerRequest *r, const String &s) { r->send(200, "application/json", s); }
 
-// ====================== ROUTES ======================
 void setupRoutes() {
-  // Root portal
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *r){
     if (portalSessionActive(r)) { r->redirect("/welcome"); return; }
     r->send(200,"text/html; charset=utf-8",page(LOGIN_HTML,LOGIN_BODY));
   });
 
-  // ========== CAPTIVE PORTAL DETECT ==========
-  // Semua endpoint ini WAJIB ditangani agar Android/iOS/Windows tidak menampilkan "Koneksi terbatas".
-  // Logic:
-  //   - Sudah login + STA online  → 204 No Content (anggap internet OK)
-  //   - Sudah login + STA offline → 204 juga (agar tidak popup login; internet memang belum ada)
-  //   - Belum login              → 302 redirect ke portal (muncul halaman login otomatis)
   auto connectivityCheck = [](AsyncWebServerRequest *r) {
     if (portalSessionActive(r, false)) {
-      // Sudah login → 204 = sistem anggap "connected"
       AsyncWebServerResponse *res = r->beginResponse(204, "text/plain", "");
       res->addHeader("Cache-Control", "no-store");
+      res->addHeader("Connection", "close");
       r->send(res);
       return;
     }
-    // Belum login → redirect ke portal
     AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Login portal");
     res->addHeader("Location", String("http://") + PORTAL_HOSTNAME + "/");
     res->addHeader("Cache-Control", "no-store");
+    res->addHeader("Connection", "close");
     r->send(res);
   };
 
-  // Android (semua varian)
   server.on("/generate_204", HTTP_GET, connectivityCheck);
   server.on("/gen_204", HTTP_GET, connectivityCheck);
   server.on("/mobile/blank", HTTP_GET, connectivityCheck);
   server.on("/clients3.google.com/generate_204", HTTP_GET, connectivityCheck);
   server.on("/connectivitycheck.android.com/generate_204", HTTP_GET, connectivityCheck);
   server.on("/connectivitycheck.gstatic.com/generate_204", HTTP_GET, connectivityCheck);
-  // iOS/macOS
   server.on("/hotspot-detect.html", HTTP_GET, connectivityCheck);
   server.on("/library/test/success.html", HTTP_GET, connectivityCheck);
-  // Windows
   server.on("/connecttest.txt", HTTP_GET, connectivityCheck);
   server.on("/ncsi.txt", HTTP_GET, connectivityCheck);
   server.on("/redirect", HTTP_GET, connectivityCheck);
-  // Firefox
   server.on("/success.txt", HTTP_GET, [](AsyncWebServerRequest *r){
     if (portalSessionActive(r, false)) {
-      r->send(200, "text/plain", "success");
+      AsyncWebServerResponse *res = r->beginResponse(200, "text/plain", "success");
+      res->addHeader("Connection", "close");
+      r->send(res);
       return;
     }
     redirectToPortal(r);
   });
-  // Ubuntu
   server.on("/canonical.html", HTTP_GET, connectivityCheck);
 
-  // ========== Session API ==========
   server.on("/api/session", HTTP_GET, [](AsyncWebServerRequest *r) {
     const String key = clientMac(r);
     bool active = portalSessionActive(r);
@@ -660,10 +780,12 @@ void setupRoutes() {
     if (active) d["remaining"] = remaining;
     String out;
     serializeJson(d, out);
-    r->send(200, "application/json", out);
+    AsyncWebServerResponse *res = r->beginResponse(200, "application/json", out);
+    res->addHeader("Cache-Control", "no-store");
+    res->addHeader("Connection", "close");
+    r->send(res);
   });
 
-  // ========== Login ==========
   server.on("/api/login", HTTP_POST, [](AsyncWebServerRequest *r){
     String code = r->hasParam("code", true) ? r->getParam("code", true)->value() : "";
     code.trim();
@@ -671,8 +793,10 @@ void setupRoutes() {
     if (code.equalsIgnoreCase(adminCode)) {
       adminAuthenticated = true;
       adminLastActivity = millis();
-      r->send(200, "application/json",
+      AsyncWebServerResponse *res = r->beginResponse(200, "application/json",
               "{\"ok\":true,\"admin\":true,\"message\":\"Akses admin berhasil. Membuka dashboard...\"}");
+      res->addHeader("Connection", "close");
+      r->send(res);
       return;
     }
 
@@ -680,7 +804,6 @@ void setupRoutes() {
     bool ok = vouchers.activate(code, message);
     if (ok) {
       rememberPortalSession(r, code);
-      // Aktifkan NAPT segera setelah voucher aktif (agar internet langsung jalan)
       if (wifiManager.staHasInternet() && !wifiManager.naptEnabled()) {
         wifiManager.enableNapt();
       }
@@ -691,7 +814,9 @@ void setupRoutes() {
     d["message"] = message;
     String out;
     serializeJson(d, out);
-    r->send(200, "application/json", out);
+    AsyncWebServerResponse *res = r->beginResponse(200, "application/json", out);
+    res->addHeader("Connection", "close");
+    r->send(res);
   });
 
   server.on("/welcome", HTTP_GET, [](AsyncWebServerRequest *r){
@@ -699,13 +824,13 @@ void setupRoutes() {
       AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Sesi berakhir");
       res->addHeader("Location", "/");
       res->addHeader("Cache-Control", "no-store");
+      res->addHeader("Connection", "close");
       r->send(res);
       return;
     }
     r->send(200,"text/html; charset=utf-8",page(WELCOME_HTML,WELCOME_BODY));
   });
 
-  // ========== Admin Login ==========
   server.on("/admin/login", HTTP_POST, [](AsyncWebServerRequest *r){
     String code = r->hasParam("code",true) ? r->getParam("code",true)->value() : "";
     adminAuthenticated = code == adminCode;
@@ -735,7 +860,6 @@ void setupRoutes() {
     r->redirect("/");
   });
 
-  // ========== Admin API ==========
   server.on("/api/admin/status", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
     DynamicJsonDocument d(65536);
@@ -787,7 +911,6 @@ void setupRoutes() {
     r->send(200,"application/json",ok?"{\"ok\":true,\"message\":\"Dihapus\"}":"{\"ok\":false,\"message\":\"Tidak dapat menghapus\"}");
   });
 
-  // ========== Repeater ==========
   server.on("/repeater", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
     r->send(200,"text/html; charset=utf-8",page(REPEATER_HTML,REPEATER_BODY));
@@ -808,7 +931,6 @@ void setupRoutes() {
       :"{\"ok\":false,\"message\":\"SSID tidak valid\"}");
   });
 
-  // ========== Settings ==========
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
     r->send(200,"text/html; charset=utf-8",page(SETTINGS_HTML,SETTINGS_BODY));
@@ -837,23 +959,22 @@ void setupRoutes() {
     r->send(200,"application/json","{\"ok\":true,\"message\":\"Kode admin berhasil diperbarui.\"}");
   });
 
-  // ========== 404 ==========
   server.onNotFound([](AsyncWebServerRequest *r){
-    // Cek Host header — kalau request ke domain captive portal, arahkan ke handler
     String host = r->host();
     if (host.indexOf("generate_204") >= 0 || host.indexOf("gstatic.com") >= 0 ||
         host.indexOf("android.com") >= 0 || host.indexOf("apple.com") >= 0 ||
         host.indexOf("msftconnecttest.com") >= 0 || host.indexOf("msftncsi.com") >= 0) {
-      // Captive portal check dari OS → balas sesuai status login
       if (portalSessionActive(r, false)) {
         AsyncWebServerResponse *res = r->beginResponse(204, "text/plain", "");
         res->addHeader("Cache-Control", "no-store");
+        res->addHeader("Connection", "close");
         r->send(res);
         return;
       }
       AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Login portal");
       res->addHeader("Location", String("http://") + PORTAL_HOSTNAME + "/");
       res->addHeader("Cache-Control", "no-store");
+      res->addHeader("Connection", "close");
       r->send(res);
       return;
     }
@@ -867,7 +988,6 @@ void setupRoutes() {
   server.begin();
 }
 
-// ====================== FACTORY RESET ======================
 void factoryReset() {
   Preferences p;
   p.begin("hotspot-vcr",false); p.clear(); p.end();
@@ -879,7 +999,6 @@ void factoryReset() {
   ESP.restart();
 }
 
-// ====================== SETUP ======================
 void setup() {
   Serial.begin(115200);
   adminPrefs.begin("gunz-admin", false);
@@ -920,14 +1039,17 @@ void setup() {
 
   wifiManager.begin(dnsServer);
   wifiManager.connectSaved();
+
+  hybridDns.begin(AP_IP, UPSTREAM_DNS_1, UPSTREAM_DNS_2);
+  hybridDns.setCaptiveMode(true);
+
   setupRoutes();
   Serial.printf("Portal: http://%s/ (AP IP %s)\n",PORTAL_HOSTNAME,AP_IP.toString().c_str());
   led(true);
 }
 
-// ====================== LOOP ======================
 void loop() {
-  dnsServer.processNextRequest();
+  hybridDns.poll();
 
   if (millis() - lastExpiryCheck >= EXPIRY_CHECK_MS) {
     lastExpiryCheck = millis();
@@ -936,12 +1058,23 @@ void loop() {
     wifiManager.updateInternetStatus();
 
     bool anyActive = !portalSessions.empty();
+
     if (anyActive && wifiManager.staConnected() && !wifiManager.naptEnabled()) {
       wifiManager.enableNapt();
       Serial.println("NAPT ON (ada sesi aktif)");
     } else if (!anyActive && wifiManager.naptEnabled()) {
       wifiManager.disableNapt();
       Serial.println("NAPT OFF (tidak ada sesi aktif)");
+    }
+
+    wifiManager.setDhcpDns(anyActive);
+
+    if (anyActive && hybridDns.isCaptive()) {
+      hybridDns.setCaptiveMode(false);
+      Serial.println("DNS mode -> forward (upstream)");
+    } else if (!anyActive && !hybridDns.isCaptive()) {
+      hybridDns.setCaptiveMode(true);
+      Serial.println("DNS mode -> captive (AP_IP)");
     }
   }
 
