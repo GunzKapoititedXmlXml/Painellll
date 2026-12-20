@@ -159,7 +159,7 @@ jobs:
           echo "=== All includes ==="
           cat /tmp/all_includes.txt
 
-          SKIP_REGEX='^(Arduino\.h|WiFi\.h|WiFiClient\.h|WiFiClientSecure\.h|WiFiUdp\.h|WiFiMulti\.h|IPAddress\.h|Update\.h|Preferences\.h|DNSServer\.h|WebServer\.h|WebServerSecure\.h|LittleFS\.h|FS\.h|SPI\.h|SPIFFS\.h|SD\.h|EEPROM\.h|Wire\.h|HardwareSerial\.h|SoftwareSerial\.h|BluetoothSerial\.h|BLE.*\.h|esp_.*\.h|esp_.*\.hpp|soc/.*|driver/.*|hal/.*|freertos/.*|rom/.*|sys/.*|machine/.*|time\.h|std.*|stdio\.h|stdlib\.h|string\.h|math\.h|float\.h|inttypes\.h|ctype\.h|errno\.h|limits\.h|stdint\.h|stddef\.h|stdbool\.h|stdarg\.h|assert\.h|pgmspace\.h|avr/.*|util/.*|functional|vector|map|set|algorithm|iterator|memory|array|deque|list|queue|stack|tuple|utility|type_traits|numeric|new|cstdint|cstdio|cstdlib|cstring|cmath|cctype|climits|cerrno|cassert|cstdarg|ctime|chrono|thread|mutex|atomic|bitset|sstream|iostream|fstream|iomanip|ostream|istream|streambuf|locale|codecvt|regex|random|complex|valarray|exception|stdexcept|typeinfo|typeindex|initializer_list|unordered_map|unordered_set|forward_list|ratio|scoped_allocator|system_error|cfenv|cfloat|cinttypes|clocale|csetjmp|csignal|cuchar|cwchar|cwctype|ciso646|ccomplex|ctgmath|cstdalign|cstdbool|string_view|optional|variant|any|filesystem|charconv|execution|bit|compare|concepts|coroutine|numbers|ranges|span|source_location|stop_token|syncstream|version|ESP8266WiFi\.h|ESP8266WebServer\.h|ESP8266HTTPClient\.h|ESP8266mDNS\.h|ESP8266httpUpdate\.h|ESP8266WiFiMulti\.h|ESP8266WiFiAP\.h|ESP8266WiFiSTA\.h|ESP8266WiFiScan\.h|ESP8266WiFiGeneric\.h|ESP8266WiFiType\.h|esp8266\.h|user_interface\.h)\b'
+          SKIP_REGEX='^(Arduino\.h|WiFi\.h|WiFiClient\.h|WiFiClientSecure\.h|WiFiUdp\.h|WiFiMulti\.h|IPAddress\.h|Update\.h|Preferences\.h|DNSServer\.h|WebServer\.h|WebServerSecure\.h|LittleFS\.h|FS\.h|SPI\.h|SPIFFS\.h|SD\.h|EEPROM\.h|Wire\.h|HardwareSerial\.h|SoftwareSerial\.h|BluetoothSerial\.h|BLE.*\.h|esp_.*\.h|esp_.*\.hpp|soc/.*|driver/.*|hal/.*|freertos/.*|rom/.*|sys/.*|machine/.*|time\.h|std.*|stdio\.h|stdlib\.h|string\.h|math\.h|float\.h|inttypes\.h|ctype\.h|errno\.h|limits\.h|stdint\.h|stddef\.h|stdbool\.h|stdarg\.h|assert\.h|pgmspace\.h|avr/.*|util/.*|functional|vector|map|set|algorithm|iterator|memory|array|deque|list|queue|stack|tuple|utility|type_traits|numeric|new|cstdint|cstdio|cstdlib|cstring|cmath|cctype|climits|cerrno|cassert|cstdarg|ctime|chrono|thread|mutex|atomic|bitset|sstream|iostream|fstream|iomanip|ostream|istream|streambuf|locale|codecvt|regex|random|complex|valarray|exception|stdexcept|typeinfo|typeindex|initializer_list|unordered_map|unordered_set|forward_list|ratio|scoped_allocator|system_error|cfenv|cfloat|cinttypes|clocale|csetjmp|csignal|cuchar|cwchar|cwctype|ciso646|ccomplex|ctgmath|cstdalign|cstdbool|string_view|optional|variant|any|filesystem|charconv|execution|bit|compare|concepts|coroutine|numbers|ranges|span|source_location|stop_token|syncstream|version|ESP8266WiFi\.h|ESP8266WebServer\.h|ESP8266HTTPClient\.h|ESP8266mDNS\.h|ESP8266httpUpdate\.h|ESP8266WiFiMulti\.h|ESP8266WiFiAP\.h|ESP8266WiFiSTA\.h|ESP8266WiFiScan\.h|ESP8266WiFiGeneric\.h|ESP8266WiFiType\.h|esp8266\.h|user_interface\.h|dns\.h|napt\.h|lwip/.*|netif\.h|ets_sys\.h|osapi\.h|uart\.h|gpio\.h|pwm\.h|adc\.h|i2c\.h|spi\.h|uart_register\.h|eagle_soc\.h|etshal\.h|c_types\.h|user_interface\.h)\b'
 
           RAW_LIBS="$(grep -vE "^(${SKIP_REGEX})" /tmp/all_includes.txt || true)"
 
@@ -172,7 +172,6 @@ jobs:
             base="$(basename "$hdr" .h)"
             base="$(basename "$base" .hpp)"
             case "$base" in
-              # ==== Mapping header -> nama library Arduino Registry ====
               Adafruit_GFX)
                 echo "REG:Adafruit GFX Library" >> /tmp/libs_to_install.txt
                 ;;
@@ -245,9 +244,6 @@ jobs:
               HttpClient)
                 echo "REG:HttpClient" >> /tmp/libs_to_install.txt
                 ;;
-              HTTPClient)
-                echo "REG:HTTPClient" >> /tmp/libs_to_install.txt
-                ;;
               ArduinoOTA)
                 echo "REG:ArduinoOTA" >> /tmp/libs_to_install.txt
                 ;;
@@ -263,12 +259,6 @@ jobs:
               RTClib)
                 echo "REG:RTClib" >> /tmp/libs_to_install.txt
                 ;;
-              MQTT)
-                echo "REG:MQTT" >> /tmp/libs_to_install.txt
-                ;;
-              SD)
-                # SD sudah built-in di core
-                ;;
               *)
                 echo "REG:$base" >> /tmp/libs_to_install.txt
                 ;;
@@ -276,12 +266,8 @@ jobs:
           done <<< "${RAW_LIBS}"
 
           sort -u -o /tmp/libs_to_install.txt /tmp/libs_to_install.txt
-
           echo "=== Libraries to install ==="
           cat /tmp/libs_to_install.txt || true
-
-          LIBS="$(tr '\n' ' ' < /tmp/libs_to_install.txt)"
-          echo "LIBS=${LIBS}" >> "$GITHUB_ENV"
 
       - name: Clean old conflicting libraries
         shell: bash
@@ -299,13 +285,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "Installing: ${LIBS:-<none>}"
-          if [ -z "${LIBS:-}" ]; then
+          if [ ! -s /tmp/libs_to_install.txt ]; then
             echo "No external libraries detected."
             exit 0
           fi
+
           FAILED=0
-          for lib in ${LIBS}; do
+          while IFS= read -r lib; do
+            [ -z "$lib" ] && continue
             if [[ "$lib" == GIT:* ]]; then
               url="${lib#GIT:}"
               echo ">>> Git install: ${url}"
@@ -327,7 +314,7 @@ jobs:
                 FAILED=1
               fi
             fi
-          done
+          done < /tmp/libs_to_install.txt
 
           echo "=== Installed libraries ==="
           arduino-cli lib list
