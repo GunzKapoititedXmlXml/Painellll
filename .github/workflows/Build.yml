@@ -172,6 +172,46 @@ jobs:
             base="$(basename "$hdr" .h)"
             base="$(basename "$base" .hpp)"
             case "$base" in
+              # ==== Mapping header -> nama library Arduino Registry ====
+              Adafruit_GFX)
+                echo "REG:Adafruit GFX Library" >> /tmp/libs_to_install.txt
+                ;;
+              Adafruit_SSD1306)
+                echo "REG:Adafruit SSD1306" >> /tmp/libs_to_install.txt
+                ;;
+              Adafruit_ST7735|Adafruit_ST7789|Adafruit_ST7796)
+                echo "REG:Adafruit ST7735 and ST7789 Library" >> /tmp/libs_to_install.txt
+                ;;
+              Adafruit_NeoPixel)
+                echo "REG:Adafruit NeoPixel" >> /tmp/libs_to_install.txt
+                ;;
+              Adafruit_ILI9341)
+                echo "REG:Adafruit ILI9341" >> /tmp/libs_to_install.txt
+                ;;
+              Adafruit_BMP280|Adafruit_BME280)
+                echo "REG:Adafruit BMP280 Library" >> /tmp/libs_to_install.txt
+                ;;
+              Adafruit_Sensor)
+                echo "REG:Adafruit Unified Sensor" >> /tmp/libs_to_install.txt
+                ;;
+              DHT|DHT_U)
+                echo "REG:DHT sensor library" >> /tmp/libs_to_install.txt
+                ;;
+              TinyGPS++|TinyGPS)
+                echo "REG:TinyGPSPlus" >> /tmp/libs_to_install.txt
+                ;;
+              U8g2lib|U8x8lib)
+                echo "REG:U8g2" >> /tmp/libs_to_install.txt
+                ;;
+              LiquidCrystal_I2C)
+                echo "REG:LiquidCrystal I2C" >> /tmp/libs_to_install.txt
+                ;;
+              PubSubClient)
+                echo "REG:PubSubClient" >> /tmp/libs_to_install.txt
+                ;;
+              IRremoteESP8266|IRremoteESP32|IRremote)
+                echo "REG:IRremoteESP8266" >> /tmp/libs_to_install.txt
+                ;;
               ESPAsyncWebServer|AsyncWebServer)
                 echo "GIT:https://github.com/ESP32Async/ESPAsyncWebServer.git" >> /tmp/libs_to_install.txt
                 ;;
@@ -183,6 +223,51 @@ jobs:
                 ;;
               ArduinoJson)
                 echo "REG:ArduinoJson@6.21.5" >> /tmp/libs_to_install.txt
+                ;;
+              OneWire)
+                echo "REG:OneWire" >> /tmp/libs_to_install.txt
+                ;;
+              DallasTemperature)
+                echo "REG:DallasTemperature" >> /tmp/libs_to_install.txt
+                ;;
+              FastLED)
+                echo "REG:FastLED" >> /tmp/libs_to_install.txt
+                ;;
+              TM1637)
+                echo "REG:TM1637" >> /tmp/libs_to_install.txt
+                ;;
+              BlynkSimpleEsp8266|BlynkSimpleEsp32)
+                echo "REG:Blynk" >> /tmp/libs_to_install.txt
+                ;;
+              FirebaseESP8266|FirebaseESP32)
+                echo "REG:Firebase ESP Client" >> /tmp/libs_to_install.txt
+                ;;
+              HttpClient)
+                echo "REG:HttpClient" >> /tmp/libs_to_install.txt
+                ;;
+              HTTPClient)
+                echo "REG:HTTPClient" >> /tmp/libs_to_install.txt
+                ;;
+              ArduinoOTA)
+                echo "REG:ArduinoOTA" >> /tmp/libs_to_install.txt
+                ;;
+              WiFiManager)
+                echo "REG:WiFiManager" >> /tmp/libs_to_install.txt
+                ;;
+              NTPClient)
+                echo "REG:NTPClient" >> /tmp/libs_to_install.txt
+                ;;
+              TimeLib|Time)
+                echo "REG:Time" >> /tmp/libs_to_install.txt
+                ;;
+              RTClib)
+                echo "REG:RTClib" >> /tmp/libs_to_install.txt
+                ;;
+              MQTT)
+                echo "REG:MQTT" >> /tmp/libs_to_install.txt
+                ;;
+              SD)
+                # SD sudah built-in di core
                 ;;
               *)
                 echo "REG:$base" >> /tmp/libs_to_install.txt
@@ -219,23 +304,37 @@ jobs:
             echo "No external libraries detected."
             exit 0
           fi
+          FAILED=0
           for lib in ${LIBS}; do
             if [[ "$lib" == GIT:* ]]; then
               url="${lib#GIT:}"
               echo ">>> Git install: ${url}"
-              arduino-cli lib install --git-url "${url}" || echo "WARNING: git install failed: ${url}"
+              if ! arduino-cli lib install --git-url "${url}"; then
+                echo "WARNING: git install failed: ${url}"
+                FAILED=1
+              fi
             elif [[ "$lib" == REG:* ]]; then
               name="${lib#REG:}"
               echo ">>> Registry install: ${name}"
-              arduino-cli lib install "${name}" || echo "WARNING: registry install failed: ${name}"
+              if ! arduino-cli lib install "${name}"; then
+                echo "WARNING: registry install failed: ${name}"
+                FAILED=1
+              fi
             else
               echo ">>> Registry install (fallback): ${lib}"
-              arduino-cli lib install "${lib}" || echo "WARNING: registry install failed: ${lib}"
+              if ! arduino-cli lib install "${lib}"; then
+                echo "WARNING: registry install failed: ${lib}"
+                FAILED=1
+              fi
             fi
           done
 
           echo "=== Installed libraries ==="
           arduino-cli lib list
+          if [ "${FAILED}" -ne 0 ]; then
+            echo "ERROR: One or more libraries failed to install!"
+            exit 1
+          fi
 
       - name: Compile ESP8266 (bin 1)
         if: env.BOARD == 'esp8266'
