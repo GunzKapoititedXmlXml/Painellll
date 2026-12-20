@@ -76,7 +76,6 @@ void setup() {
   WiFi.setOutputPower(20.5);
   WiFi.setSleepMode(WIFI_NONE_SLEEP);
   WiFi.setPhyMode(WIFI_PHY_MODE_11N);
-  WiFi.setChannel(1, WIFI_AP_STA);
   WiFi.hostname("gunz-extender");
   WiFi.mode(WIFI_STA);
   WiFi.begin(STASSID, STAPSK);
@@ -111,7 +110,7 @@ void setup() {
   auto& server = WiFi.softAPDhcpServer();
   server.setDns(dns1);
 
-  if (WiFi.softAP(AP_NAME, AP_PASS)) {
+  if (WiFi.softAP(AP_NAME, AP_PASS, 1)) {
     apStarted = true;
   } else {
     apStarted = false;
