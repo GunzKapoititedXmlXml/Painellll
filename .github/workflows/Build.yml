@@ -1,4 +1,4 @@
-name: Build ESP32-C3 firmware
+name: Build ESP8266 & ESP32-C3 firmware
 
 on:
   push:
@@ -67,10 +67,66 @@ jobs:
           echo "=== Final sketch directory ==="
           ls -la "${SKETCH_DIR}"
 
+      # =========================================================
+      # DETEKSI BOARD: ESP8266 vs ESP32-C3
+      # =========================================================
+      - name: Detect target board (ESP8266 vs ESP32-C3)
+        id: board
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "=== Scanning sketch for board hints ==="
+          grep -rhoE '#\s*include\s*[<"][^>"]+[>"]' "${SKETCH_DIR}" \
+            --include='*.ino' --include='*.h' --include='*.hpp' --include='*.cpp' --include='*.c' \
+            > /tmp/includes_raw.txt || true
+          cat /tmp/includes_raw.txt
+
+          BOARD="esp32c3"
+          FQBN="esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio,PartitionScheme=default"
+
+          # Cek indikator ESP8266
+          if grep -qiE '(ESP8266WiFi\.h|ESP8266WebServer\.h|ESP8266HTTPClient\.h|ESP8266mDNS\.h|ESP8266httpUpdate\.h|esp8266\.h|EEPROM\.h.*ESP8266|#if.*ESP8266)' /tmp/includes_raw.txt "${SKETCH_DIR}"/*.ino "${SKETCH_DIR}"/*.h 2>/dev/null; then
+            echo ">>> ESP8266 include terdeteksi"
+            BOARD="esp8266"
+            FQBN="esp8266:esp8266:nodemcuv2:xtal=80,vt=flash,exception=legacy,ssl=all,eesz=4M2M,ip=lm2f,dbg=Disabled,lvl=None____,wipe=none,baud=115200"
+          fi
+
+          # Cek indikator ESP32 (non-C3)
+          if grep -qiE '(esp32-hal|esp_camera\.h|WiFi\.h.*ESP32|esp32\.h)' "${SKETCH_DIR}"/*.ino "${SKETCH_DIR}"/*.h 2>/dev/null; then
+            echo ">>> ESP32 include terdeteksi"
+          fi
+
+          # Override manual via file .target (opsional)
+          if [ -f ".target" ]; then
+            MANUAL="$(cat .target | tr -d '[:space:]')"
+            echo ">>> .target file ditemukan: ${MANUAL}"
+            case "${MANUAL}" in
+              esp8266)
+                BOARD="esp8266"
+                FQBN="esp8266:esp8266:nodemcuv2:xtal=80,vt=flash,exception=legacy,ssl=all,eesz=4M2M,ip=lm2f,dbg=Disabled,lvl=None____,wipe=none,baud=115200"
+                ;;
+              esp32c3)
+                BOARD="esp32c3"
+                FQBN="esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio,PartitionScheme=default"
+                ;;
+              *)
+                echo "WARNING: .target tidak dikenali: ${MANUAL} (abaikan)"
+                ;;
+            esac
+          fi
+
+          echo "=== BOARD SELECTED: ${BOARD} ==="
+          echo "=== FQBN: ${FQBN} ==="
+
+          echo "BOARD=${BOARD}" >> "$GITHUB_ENV"
+          echo "FQBN=${FQBN}" >> "$GITHUB_ENV"
+
       - name: Setup Arduino CLI
         uses: arduino/setup-arduino-cli@v2
 
       - name: Install ESP32 core
+        if: env.BOARD == 'esp32c3'
         shell: bash
         run: |
           set -euo pipefail
@@ -78,7 +134,21 @@ jobs:
           arduino-cli config set library.enable_unsafe_install true
           arduino-cli core update-index
           arduino-cli core install esp32:esp32
-          echo "=== Core installed ==="
+          echo "=== ESP32 core installed ==="
+          arduino-cli core list
+
+      - name: Install ESP8266 core
+        if: env.BOARD == 'esp8266'
+        shell: bash
+        run: |
+          set -euo pipefail
+          arduino-cli config init
+          arduino-cli config set library.enable_unsafe_install true
+          # Tambahkan board manager ESP8266
+          arduino-cli config add board_manager.additional_urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp8266:esp8266
+          echo "=== ESP8266 core installed ==="
           arduino-cli core list
 
       - name: Detect required libraries from sketch includes
@@ -96,7 +166,7 @@ jobs:
           echo "=== All includes ==="
           cat /tmp/all_includes.txt
 
-          SKIP_REGEX='^(Arduino\.h|WiFi\.h|WiFiClient\.h|WiFiClientSecure\.h|WiFiUdp\.h|WiFiMulti\.h|IPAddress\.h|Update\.h|Preferences\.h|DNSServer\.h|WebServer\.h|WebServerSecure\.h|LittleFS\.h|FS\.h|SPI\.h|SPIFFS\.h|SD\.h|EEPROM\.h|Wire\.h|HardwareSerial\.h|SoftwareSerial\.h|BluetoothSerial\.h|BLE.*\.h|esp_.*\.h|esp_.*\.hpp|soc/.*|driver/.*|hal/.*|freertos/.*|rom/.*|sys/.*|machine/.*|time\.h|std.*|stdio\.h|stdlib\.h|string\.h|math\.h|float\.h|inttypes\.h|ctype\.h|errno\.h|limits\.h|stdint\.h|stddef\.h|stdbool\.h|stdarg\.h|assert\.h|pgmspace\.h|avr/.*|util/.*|functional|vector|map|set|algorithm|iterator|memory|array|deque|list|queue|stack|tuple|utility|type_traits|numeric|new|cstdint|cstdio|cstdlib|cstring|cmath|cctype|climits|cerrno|cassert|cstdarg|ctime|chrono|thread|mutex|atomic|bitset|sstream|iostream|fstream|iomanip|ostream|istream|streambuf|locale|codecvt|regex|random|complex|valarray|exception|stdexcept|typeinfo|typeindex|initializer_list|unordered_map|unordered_set|forward_list|ratio|scoped_allocator|system_error|cfenv|cfloat|cinttypes|clocale|csetjmp|csignal|cuchar|cwchar|cwctype|ciso646|ccomplex|ctgmath|cstdalign|cstdbool|string_view|optional|variant|any|filesystem|charconv|execution|bit|compare|concepts|coroutine|numbers|ranges|span|source_location|stop_token|syncstream|version)\b'
+          SKIP_REGEX='^(Arduino\.h|WiFi\.h|WiFiClient\.h|WiFiClientSecure\.h|WiFiUdp\.h|WiFiMulti\.h|IPAddress\.h|Update\.h|Preferences\.h|DNSServer\.h|WebServer\.h|WebServerSecure\.h|LittleFS\.h|FS\.h|SPI\.h|SPIFFS\.h|SD\.h|EEPROM\.h|Wire\.h|HardwareSerial\.h|SoftwareSerial\.h|BluetoothSerial\.h|BLE.*\.h|esp_.*\.h|esp_.*\.hpp|soc/.*|driver/.*|hal/.*|freertos/.*|rom/.*|sys/.*|machine/.*|time\.h|std.*|stdio\.h|stdlib\.h|string\.h|math\.h|float\.h|inttypes\.h|ctype\.h|errno\.h|limits\.h|stdint\.h|stddef\.h|stdbool\.h|stdarg\.h|assert\.h|pgmspace\.h|avr/.*|util/.*|functional|vector|map|set|algorithm|iterator|memory|array|deque|list|queue|stack|tuple|utility|type_traits|numeric|new|cstdint|cstdio|cstdlib|cstring|cmath|cctype|climits|cerrno|cassert|cstdarg|ctime|chrono|thread|mutex|atomic|bitset|sstream|iostream|fstream|iomanip|ostream|istream|streambuf|locale|codecvt|regex|random|complex|valarray|exception|stdexcept|typeinfo|typeindex|initializer_list|unordered_map|unordered_set|forward_list|ratio|scoped_allocator|system_error|cfenv|cfloat|cinttypes|clocale|csetjmp|csignal|cuchar|cwchar|cwctype|ciso646|ccomplex|ctgmath|cstdalign|cstdbool|string_view|optional|variant|any|filesystem|charconv|execution|bit|compare|concepts|coroutine|numbers|ranges|span|source_location|stop_token|syncstream|version|ESP8266WiFi\.h|ESP8266WebServer\.h|ESP8266HTTPClient\.h|ESP8266mDNS\.h|ESP8266httpUpdate\.h|ESP8266WiFiMulti\.h|ESP8266WiFiAP\.h|ESP8266WiFiSTA\.h|ESP8266WiFiScan\.h|ESP8266WiFiGeneric\.h|ESP8266WiFiType\.h|ESP8266WiFiSTA\.h|esp8266\.h|user_interface\.h)\b'
 
           RAW_LIBS="$(grep -vE "^(${SKIP_REGEX})" /tmp/all_includes.txt || true)"
 
@@ -174,13 +244,52 @@ jobs:
           echo "=== Installed libraries ==="
           arduino-cli lib list
 
-      - name: Compile ESP32-C3
+      # =========================================================
+      # COMPILE: ESP8266 -> bin 1 (firmware.bin)
+      # =========================================================
+      - name: Compile ESP8266 (bin 1)
+        if: env.BOARD == 'esp8266'
         shell: bash
         run: |
           set -euo pipefail
           arduino-cli compile --verbose \
-            --fqbn 'esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio,PartitionScheme=default' \
-            --output-dir ./build "$SKETCH_DIR"
+            --fqbn "${FQBN}" \
+            --output-dir ./build "${SKETCH_DIR}"
+
+          # Rename ke nama biner jelas sebagai "bin 1"
+          if [ -f "./build/$(basename "${SKETCH_DIR}").ino.bin" ]; then
+            cp -v "./build/$(basename "${SKETCH_DIR}").ino.bin" ./build/firmware-esp8266.bin
+          elif [ -f "./build/$(basename "${SKETCH_DIR}").bin" ]; then
+            cp -v "./build/$(basename "${SKETCH_DIR}").bin" ./build/firmware-esp8266.bin
+          else
+            echo "WARNING: file .bin utama tidak ditemukan, lihat output dir:"
+            ls -la ./build
+          fi
+
+          echo "=== Build artifacts ESP8266 ==="
+          find ./build -type f -printf '%s %p\n' | sort -nr || true
+
+      # =========================================================
+      # COMPILE: ESP32-C3 (bin 1)
+      # =========================================================
+      - name: Compile ESP32-C3
+        if: env.BOARD == 'esp32c3'
+        shell: bash
+        run: |
+          set -euo pipefail
+          arduino-cli compile --verbose \
+            --fqbn "${FQBN}" \
+            --output-dir ./build "${SKETCH_DIR}"
+
+          # Rename ke nama biner jelas
+          if [ -f "./build/$(basename "${SKETCH_DIR}").ino.bin" ]; then
+            cp -v "./build/$(basename "${SKETCH_DIR}").ino.bin" ./build/firmware-esp32c3.bin
+          elif [ -f "./build/$(basename "${SKETCH_DIR}").bin" ]; then
+            cp -v "./build/$(basename "${SKETCH_DIR}").bin" ./build/firmware-esp32c3.bin
+          fi
+
+          echo "=== Build artifacts ESP32-C3 ==="
+          find ./build -type f -printf '%s %p\n' | sort -nr || true
 
       - name: Build LittleFS image when tool is available
         shell: bash
@@ -204,11 +313,24 @@ jobs:
           echo "=== Build artifacts ==="
           find ./build -type f -printf '%s %p\n' | sort -nr || true
 
-      - name: Upload firmware artifact
+      - name: Upload firmware artifact (ESP8266)
+        if: env.BOARD == 'esp8266'
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-esp8266
+          path: |
+            build/firmware-esp8266.bin
+            build/**/*.bin
+            build/*.bin
+          if-no-files-found: error
+
+      - name: Upload firmware artifact (ESP32-C3)
+        if: env.BOARD == 'esp32c3'
         uses: actions/upload-artifact@v4
         with:
           name: firmware-esp32c3
           path: |
+            build/firmware-esp32c3.bin
             build/**/*.bin
             build/*.bin
           if-no-files-found: error
