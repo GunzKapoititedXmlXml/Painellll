@@ -19,7 +19,7 @@
 #define PORTAL_HOSTNAME      "hotspot.login.vcr"
 #define AP_DEFAULT_SSID      "wifi voucher"
 #define AP_DEFAULT_PASSWORD  ""
-#define ADMIN_CODE           "GUNZXYZ123"
+#define ADMIN_CODE           "gunzxyz123"
 #define AP_IP                IPAddress(192,168,4,1)
 #define AP_GATEWAY           IPAddress(192,168,4,1)
 #define AP_SUBNET            IPAddress(255,255,255,0)
@@ -40,7 +40,6 @@
 #define VOUCHER_BAK_FILE     "/vouchers.bak"
 #define MAX_VOUCHERS         300
 #define MAX_GENERATE_QTY     50
-#define ADMIN_SESSION_MS     1800000UL
 #define PORTAL_SESSION_MS    43200000UL
 #define UPSTREAM_DNS_1       "8.8.8.8"
 #define UPSTREAM_DNS_2       "1.1.1.1"
@@ -76,7 +75,7 @@ static const char REPEATER_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><me
 static const char REPEATER_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><div class="row"><h2>Repeater WiFi</h2><button class="btn" id="scanBtn" onclick="scan()"><i class="spin"></i> Scan WiFi sekitar</button></div><p class="muted">Pilih jaringan dari hasil pemindaian. Kolom password akan muncul setelah jaringan dipilih.</p><div id="list" class="muted">Tekan Scan WiFi untuk mendeteksi jaringan sekitar.</div><form id="connect" class="hidden"><h3 id="chosen">Sambungkan jaringan</h3><input class="input" id="ssid" name="ssid" readonly required><div id="passWrap"><label>Password WiFi</label><input class="input" id="pass" name="pass" type="password" placeholder="Masukkan password jaringan"></div><button class="btn" id="connectBtn"><i class="spin"></i> Sambungkan WiFi</button></form><div id="result" class="notice" hidden></div></section></main><script>let selectedSecure=true;function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}async function scan(){let b=$('#scanBtn');busy(b,true);$('#list').textContent='Memindai jaringan WiFi...';try{let d=await(await fetch('/api/admin/scan',{cache:'no-store'})).json();$('#list').innerHTML=d.map((x,i)=>`<button type="button" class="wifi-choice" data-i="${i}"><b>${esc(x.ssid||'(Hidden SSID)')}</b><span class="wifi-meta">${x.rssi} dBm • ${x.secure?'Terkunci':'Terbuka'} • Channel ${x.channel}</span></button>`).join('')||'Tidak ada jaringan ditemukan';window.scannedNetworks=d;document.querySelectorAll('.wifi-choice').forEach(el=>el.addEventListener('click',()=>chooseNetwork(Number(el.dataset.i))))}catch(e){$('#list').textContent='Gagal memindai WiFi'}finally{busy(b,false)}}function chooseNetwork(i){let n=window.scannedNetworks[i];if(!n)return;selectedSecure=!!n.secure;$('#ssid').value=n.ssid;$('#chosen').textContent='Sambungkan ke '+(n.ssid||'Hidden SSID');$('#connect').classList.remove('hidden');$('#passWrap').classList.toggle('hidden',!selectedSecure);$('#pass').required=selectedSecure;$('#pass').value='';document.querySelectorAll('.wifi-choice').forEach((el,j)=>el.classList.toggle('selected',i===j));$('#connect').scrollIntoView({behavior:'smooth',block:'nearest'})}$('#connect').onsubmit=async e=>{e.preventDefault();let b=$('#connectBtn');busy(b,true);try{let data={ssid:$('#ssid').value,pass:selectedSecure?$('#pass').value:''};let d=await post('/api/admin/connect',data);msg('#result',d.message,d.ok)}catch(x){msg('#result','Gagal menghubungi perangkat')}finally{busy(b,false)}}</script></body></html>)HSP";
 
 static const char SETTINGS_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pengaturan AP</title>)HSP";
-static const char SETTINGS_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><h2>Pengaturan Access Point</h2><form id="ap"><label>Nama WiFi AP</label><input class="input" name="ssid" maxlength="32" placeholder="Nama hotspot baru" required><label>Password WiFi (kosong = open, minimal 8 karakter)</label><input class="input" name="pass" type="password" maxlength="63" placeholder="Password hotspot"><button class="btn">Simpan pengaturan WiFi</button></form><div id="apResult" class="notice" hidden></div></section><section class="card"><h2>Ubah kode admin</h2><p class="muted">Kode baru digunakan untuk login admin berikutnya. Minimal 6 dan maksimal 32 karakter.</p><form id="adminSettings"><label>Kode admin baru</label><input class="input" name="adminCode" type="password" minlength="6" maxlength="32" placeholder="Masukkan kode admin baru" required><button class="btn">Simpan kode admin</button></form><div id="adminResult" class="notice" hidden></div></section></main><script>$('#ap').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/ap',Object.fromEntries(new FormData(e.target)));msg('#apResult',d.message,d.ok)}catch(x){msg('#apResult','Gagal menyimpan pengaturan')}};$('#adminSettings').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/settings',Object.fromEntries(new FormData(e.target)));msg('#adminResult',d.message,d.ok);if(d.ok)e.target.reset()}catch(x){msg('#adminResult','Gagal menyimpan kode admin')}}</script></body></html>)HSP";
+static const char SETTINGS_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><h2>Pengaturan Access Point</h2><form id="ap"><label>Nama WiFi AP</label><input class="input" name="ssid" maxlength="32" placeholder="Nama hotspot baru" required><label>Password WiFi (kosong = open, minimal 8 karakter)</label><input class="input" name="pass" type="password" maxlength="63" placeholder="Password hotspot"><button class="btn">Simpan pengaturan WiFi</button></form><div id="apResult" class="notice" hidden></div></section><section class="card"><h2>Ubah kode admin</h2><p class="muted">Kode baru digunakan untuk login admin berikutnya. Minimal 6 dan maksimal 32 karakter. Huruf kecil semua.</p><form id="adminSettings"><label>Kode admin baru</label><input class="input" name="adminCode" type="text" minlength="6" maxlength="32" placeholder="Masukkan kode admin baru (huruf kecil)" required><button class="btn">Simpan kode admin</button></form><div id="adminResult" class="notice" hidden></div></section></main><script>$('#ap').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/ap',Object.fromEntries(new FormData(e.target)));msg('#apResult',d.message,d.ok)}catch(x){msg('#apResult','Gagal menyimpan pengaturan')}};$('#adminSettings').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/settings',Object.fromEntries(new FormData(e.target)));msg('#adminResult',d.message,d.ok);if(d.ok)e.target.reset()}catch(x){msg('#adminResult','Gagal menyimpan kode admin')}}</script></body></html>)HSP";
 
 static const char WELCOME_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Terhubung</title>)HSP";
 static const char WELCOME_BODY[] PROGMEM = R"HSP(</head><body><main class="card login center"><div class="logo">HOTSPOT</div><h1>Akses aktif</h1><p>Voucher berhasil diverifikasi. Selamat menggunakan jaringan.</p><p id="countdown" class="muted"></p><a class="btn" href="/">Kembali</a></main><script>
@@ -166,7 +165,6 @@ public:
     downSock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     upSock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (downSock < 0 || upSock < 0) {
-      Serial.println("HybridDns: socket fail");
       if (downSock >= 0) close(downSock);
       if (upSock >= 0) close(upSock);
       downSock = upSock = -1;
@@ -179,14 +177,12 @@ public:
     addr.sin_port = htons(53);
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(downSock, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
-      Serial.println("HybridDns: bind fail");
       close(downSock); close(upSock);
       downSock = upSock = -1;
       return;
     }
     fcntl(downSock, F_SETFL, O_NONBLOCK);
     fcntl(upSock, F_SETFL, O_NONBLOCK);
-    Serial.println("HybridDns aktif di port 53");
   }
 
   void setCaptiveMode(bool on) {
@@ -202,6 +198,8 @@ public:
     socklen_t clen = sizeof(client);
     int n = recvfrom(downSock, buf, sizeof(buf), 0, (struct sockaddr*)&client, &clen);
     if (n > 0) {
+      lastClient = client;
+      lastClen = clen;
       if (captive) {
         if (n >= 12) {
           uint16_t qtype = (buf[n-4] << 8) | buf[n-3];
@@ -227,7 +225,7 @@ public:
     if (!captive) {
       int r = recvfrom(upSock, respBuf, sizeof(respBuf), 0, NULL, NULL);
       if (r > 0) {
-        sendto(downSock, respBuf, r, 0, (struct sockaddr*)&client, clen);
+        sendto(downSock, respBuf, r, 0, (struct sockaddr*)&lastClient, lastClen);
       }
     }
   }
@@ -240,7 +238,8 @@ private:
   bool captive = true;
   uint8_t respBuf[512];
   uint32_t forwardCount = 0;
-  struct sockaddr_in client = {};
+  struct sockaddr_in lastClient = {};
+  socklen_t lastClen = 0;
 
   int buildCaptiveResponse(const uint8_t* query, int qlen, uint8_t* out) {
     if (qlen < 12 + 5) return 0;
@@ -313,7 +312,6 @@ bool VoucherManager::begin() {
     return saveAtomic();
   }
   if (!loadFile(VOUCHER_FILE, vouchers)) {
-    Serial.println("Voucher JSON corrupt; attempting backup recovery");
     if (LittleFS.exists(VOUCHER_BAK_FILE) && loadFile(VOUCHER_BAK_FILE, vouchers)) return saveAtomic();
     LittleFS.rename(VOUCHER_FILE, "/vouchers.corrupt.json");
     vouchers.clear();
@@ -335,23 +333,18 @@ bool VoucherManager::saveAtomic() {
     o["expiresAt"] = v.expiresAt;
     o["status"] = v.status;
   }
-  if (doc.overflowed()) { Serial.println("Voucher JSON overflow"); return false; }
+  if (doc.overflowed()) return false;
   const size_t required = measureJson(doc);
   const size_t total = LittleFS.totalBytes();
   const size_t used = LittleFS.usedBytes();
   const size_t freeBytes = total > used ? total - used : 0;
-  if (freeBytes < required + 1024) {
-    Serial.printf("LittleFS tidak cukup: perlu %u byte, tersedia %u byte\n",
-                  (unsigned)required, (unsigned)freeBytes);
-    return false;
-  }
+  if (freeBytes < required + 1024) return false;
   if (LittleFS.exists(VOUCHER_TMP_FILE)) LittleFS.remove(VOUCHER_TMP_FILE);
   File tmp = LittleFS.open(VOUCHER_TMP_FILE, "w");
-  if (!tmp) { Serial.println("Gagal membuka vouchers.tmp"); return false; }
+  if (!tmp) return false;
   size_t written = serializeJson(doc, tmp);
   tmp.flush(); tmp.close();
   if (written != required) {
-    Serial.printf("JSON tidak tertulis penuh: %u/%u byte\n", (unsigned)written, (unsigned)required);
     LittleFS.remove(VOUCHER_TMP_FILE);
     return false;
   }
@@ -359,14 +352,12 @@ bool VoucherManager::saveAtomic() {
   bool hadMain = LittleFS.exists(VOUCHER_FILE);
   if (hadMain && !LittleFS.rename(VOUCHER_FILE, VOUCHER_BAK_FILE)) {
     LittleFS.remove(VOUCHER_TMP_FILE);
-    Serial.println("Gagal membuat backup vouchers.json");
     return false;
   }
   if (!LittleFS.rename(VOUCHER_TMP_FILE, VOUCHER_FILE)) {
     if (hadMain && LittleFS.exists(VOUCHER_BAK_FILE))
       LittleFS.rename(VOUCHER_BAK_FILE, VOUCHER_FILE);
     LittleFS.remove(VOUCHER_TMP_FILE);
-    Serial.println("Gagal mengganti vouchers.json");
     return false;
   }
   if (LittleFS.exists(VOUCHER_BAK_FILE)) LittleFS.remove(VOUCHER_BAK_FILE);
@@ -408,6 +399,7 @@ bool VoucherManager::generate(uint32_t durationSeconds, uint8_t quantity, String
 }
 
 bool VoucherManager::activate(const String &code, String &message) {
+  if (code.length() == 0) { message = "Kode voucher kosong."; return false; }
   const uint64_t now = nowEpoch();
   if (!now) { message = "Waktu belum tersinkron. Hubungkan STA ke internet lalu coba lagi."; return false; }
   for (auto &v : vouchers) {
@@ -525,6 +517,7 @@ void WifiManager::begin(DNSServer &dns) {
   WiFi.softAPConfig(AP_IP, AP_GATEWAY, AP_SUBNET);
   if (currentApPass.length() > 0 && currentApPass.length() < 8) currentApPass = "";
   WiFi.softAP(currentApSsid.c_str(), currentApPass.length() ? currentApPass.c_str() : nullptr);
+  delay(150);
   setDhcpDns(false);
   WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) onStationGotIp();
@@ -541,20 +534,19 @@ void WifiManager::setDhcpDns(bool upstream) {
   if (!ap) return;
   esp_netif_dhcps_stop(ap);
   esp_netif_dns_info_t dns;
+  memset(&dns, 0, sizeof(dns));
   dns.ip.type = ESP_IPADDR_TYPE_V4;
   dns.ip.u_addr.ip4.addr = upstream ? ipaddr_addr(UPSTREAM_DNS_1) : (uint32_t)AP_IP;
   esp_netif_set_dns_info(ap, ESP_NETIF_DNS_MAIN, &dns);
   esp_netif_dhcps_option(ap, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER,
-                         &dns.ip.u_addr.ip4, sizeof(esp_ip4_addr_t));
+                         &dns, sizeof(dns));
   esp_netif_dhcps_start(ap);
   dhcpDnsUpstream = upstream;
-  Serial.printf("DHCP DNS -> %s\n", upstream ? UPSTREAM_DNS_1 : AP_IP.toString().c_str());
 }
 
 void WifiManager::connectSaved() {
   if (currentStaSsid.length()) {
     WiFi.begin(currentStaSsid.c_str(), currentStaPass.c_str());
-    Serial.printf("STA mulai konek ke %s\n", currentStaSsid.c_str());
   }
 }
 
@@ -564,7 +556,6 @@ void WifiManager::ensureAutoConnect() {
       lastAutoTry = millis();
       String target = currentStaSsid.length() ? currentStaSsid : String(AUTO_STA_SSID);
       String pass = currentStaSsid.length() ? currentStaPass : String(AUTO_STA_PASS);
-      Serial.printf("Auto reconnect STA -> %s\n", target.c_str());
       WiFi.begin(target.c_str(), pass.c_str());
     }
   }
@@ -595,13 +586,11 @@ bool WifiManager::setAccessPoint(const String &ssid, const String &pass) {
 
 bool WifiManager::enableNapt() {
   esp_netif_t *ap = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
-  if (!ap) { Serial.println("NAPT: AP netif tidak ditemukan"); return false; }
+  if (!ap) return false;
   esp_err_t r = esp_netif_napt_enable(ap);
   if (r != ESP_OK) {
-    Serial.printf("NAPT enable FAILED: %d (%s)\n", (int)r, esp_err_to_name(r));
     natActive = false;
   } else {
-    Serial.println("NAPT enable OK");
     natActive = true;
   }
   return natActive;
@@ -616,11 +605,9 @@ bool WifiManager::disableNapt() {
 }
 
 void WifiManager::onStationGotIp() {
-  Serial.printf("STA got IP: %s\n", WiFi.localIP().toString().c_str());
   esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
   if (sta) {
     esp_netif_set_default_netif(sta);
-    Serial.println("STA set as default netif");
   }
   hasInternet = true;
   syncClock();
@@ -770,8 +757,6 @@ void purgePortalSessions() {
     uint64_t expires = 0;
     bool valid = vouchers.isActiveCode(it->voucherCode, expires);
     if (!valid || (uint32_t)(now - it->lastSeen) >= PORTAL_SESSION_MS) {
-      Serial.printf("Portal session expired: ip=%s code=%s\n",
-                    it->ip.c_str(), it->voucherCode.c_str());
       it = portalSessions.erase(it);
     } else {
       ++it;
@@ -789,8 +774,7 @@ String page(const char *head, const char *body) {
 }
 
 bool adminOk(AsyncWebServerRequest *r) {
-  if (adminAuthenticated && millis() - adminLastActivity < ADMIN_SESSION_MS) {
-    adminLastActivity = millis();
+  if (adminAuthenticated) {
     return true;
   }
   r->send(401, "application/json", "{\"ok\":false,\"message\":\"Sesi admin berakhir\"}");
@@ -884,6 +868,7 @@ void setupRoutes() {
 
     if (code.equalsIgnoreCase(adminCode)) {
       adminAuthenticated = true;
+      adminPrefs.putBool("admin_logged", true);
       adminLastActivity = millis();
       AsyncWebServerResponse *res = r->beginResponse(200, "application/json",
               "{\"ok\":true,\"admin\":true,\"message\":\"Akses admin berhasil. Membuka dashboard...\"}");
@@ -925,7 +910,9 @@ void setupRoutes() {
 
   server.on("/admin/login", HTTP_POST, [](AsyncWebServerRequest *r){
     String code = r->hasParam("code",true) ? r->getParam("code",true)->value() : "";
-    adminAuthenticated = code == adminCode;
+    code.trim();
+    adminAuthenticated = code.equalsIgnoreCase(adminCode);
+    if (adminAuthenticated) adminPrefs.putBool("admin_logged", true);
     adminLastActivity = millis();
     r->send(adminAuthenticated?200:403,"application/json",
             adminAuthenticated?"{\"ok\":true}":"{\"ok\":false,\"message\":\"Kode admin salah\"}");
@@ -942,13 +929,16 @@ void setupRoutes() {
 
   server.on("/admin/login-form", HTTP_POST, [](AsyncWebServerRequest *r){
     String c = r->hasParam("code",true) ? r->getParam("code",true)->value() : "";
-    adminAuthenticated = c == adminCode;
+    c.trim();
+    adminAuthenticated = c.equalsIgnoreCase(adminCode);
+    if (adminAuthenticated) adminPrefs.putBool("admin_logged", true);
     adminLastActivity = millis();
     r->redirect("/admin");
   });
 
   server.on("/admin/logout", HTTP_GET, [](AsyncWebServerRequest *r){
     adminAuthenticated = false;
+    adminPrefs.putBool("admin_logged", false);
     r->redirect("/");
   });
 
@@ -1046,8 +1036,9 @@ void setupRoutes() {
     if(!adminOk(r)) return;
     String c = r->hasParam("adminCode",true) ? r->getParam("adminCode",true)->value() : "";
     c.trim();
+    c.toLowerCase();
     if(c.length()<6||c.length()>32){
-      r->send(400,"application/json","{\"ok\":false,\"message\":\"Kode admin harus 6-32 karakter\"}");
+      r->send(400,"application/json","{\"ok\":false,\"message\":\"Kode admin harus 6-32 karakter huruf kecil\"}");
       return;
     }
     adminPrefs.putString("admin_code",c);
@@ -1096,9 +1087,10 @@ void factoryReset() {
 }
 
 void setup() {
-  Serial.begin(115200);
   adminPrefs.begin("gunz-admin", false);
   adminCode = adminPrefs.getString("admin_code", ADMIN_CODE);
+  adminCode.toLowerCase();
+  adminAuthenticated = adminPrefs.getBool("admin_logged", false);
 
   pinMode(LED1_PIN, OUTPUT);
   pinMode(LED2_PIN, OUTPUT);
@@ -1115,25 +1107,17 @@ void setup() {
   bool fsWasInitialized = adminPrefs.getBool("fs_init", false);
   bool fsMounted = LittleFS.begin(false);
   if (!fsMounted && !fsWasInitialized) {
-    Serial.println("LittleFS baru: inisialisasi pertama...");
     if (LittleFS.format()) fsMounted = LittleFS.begin(false);
     if (fsMounted) adminPrefs.putBool("fs_init", true);
   } else if (!fsMounted) {
-    Serial.println("ERROR: LittleFS gagal di-mount; tidak diformat karena pernah dipakai.");
   } else {
     adminPrefs.putBool("fs_init", true);
   }
 
   if (fsMounted) {
     voucherStorageReady = vouchers.begin();
-    Serial.printf("LittleFS siap: %s, voucher: %u, total: %u, used: %u\n",
-                  voucherStorageReady ? "YA" : "TIDAK",
-                  (unsigned)vouchers.count(),
-                  (unsigned)LittleFS.totalBytes(),
-                  (unsigned)LittleFS.usedBytes());
   } else {
     voucherStorageReady = false;
-    Serial.println("Penyimpanan voucher tidak tersedia.");
   }
 
   wifiManager.begin(dnsServer);
@@ -1143,7 +1127,6 @@ void setup() {
   hybridDns.setCaptiveMode(true);
 
   setupRoutes();
-  Serial.printf("Portal: http://%s/ (AP IP %s)\n",PORTAL_HOSTNAME,AP_IP.toString().c_str());
 }
 
 void loop() {
@@ -1171,13 +1154,11 @@ void loop() {
       wifiManager.setDhcpDns(true);
       if (hybridDns.isCaptive()) {
         hybridDns.setCaptiveMode(false);
-        Serial.println("DNS mode -> forward (upstream)");
       }
     } else {
       wifiManager.setDhcpDns(false);
       if (!hybridDns.isCaptive()) {
         hybridDns.setCaptiveMode(true);
-        Serial.println("DNS mode -> captive (AP_IP)");
       }
     }
   }
@@ -1186,10 +1167,8 @@ void loop() {
     if (millis() - lastNtpRetry >= 10000) {
       lastNtpRetry = millis();
       wifiManager.syncClock();
-      Serial.println("Retry NTP sync...");
     }
   }
 
-  if (adminAuthenticated && millis()-adminLastActivity >= ADMIN_SESSION_MS) adminAuthenticated=false;
   delay(1);
 }
