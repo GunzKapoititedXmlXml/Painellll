@@ -730,7 +730,7 @@ String ipToMac(const IPAddress &ip) {
   wifi_sta_list_t staList;
   if (esp_wifi_ap_get_sta_list(&staList) == ESP_OK) {
     for (int i = 0; i < staList.num; i++) {
-      IPAddress staIp = WiFi.softAPgetStationIP(i);
+      IPAddress staIp = WiFi.softAPgetStationIp(i);
       if (staIp == ip) {
         return macToString(staList.sta[i].mac);
       }
