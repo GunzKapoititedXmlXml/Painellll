@@ -194,21 +194,19 @@ public:
 
   void poll() {
     if (downSock < 0 || upSock < 0) return;
-    uint8_t buf[512];
-    struct sockaddr_in client;
-    socklen_t clen = sizeof(client);
-    int n = recvfrom(downSock, buf, sizeof(buf), 0, (struct sockaddr*)&client, &clen);
-    if (n > 0) {
+    for (int loop = 0; loop < 8; loop++) {
+      uint8_t buf[512];
+      struct sockaddr_in client;
+      socklen_t clen = sizeof(client);
+      int n = recvfrom(downSock, buf, sizeof(buf), 0, (struct sockaddr*)&client, &clen);
+      if (n <= 0) break;
       lastClient = client;
       lastClen = clen;
       if (captive) {
         if (n >= 12) {
-          uint16_t qtype = (buf[n-4] << 8) | buf[n-3];
-          if (qtype == 1) {
-            int respLen = buildCaptiveResponse(buf, n, respBuf);
-            if (respLen > 0) {
-              sendto(downSock, respBuf, respLen, 0, (struct sockaddr*)&client, clen);
-            }
+          int respLen = buildCaptiveResponse(buf, n, respBuf);
+          if (respLen > 0) {
+            sendto(downSock, respBuf, respLen, 0, (struct sockaddr*)&client, clen);
           }
         }
       } else {
@@ -224,8 +222,9 @@ public:
     }
 
     if (!captive) {
-      int r = recvfrom(upSock, respBuf, sizeof(respBuf), 0, NULL, NULL);
-      if (r > 0) {
+      for (int loop = 0; loop < 8; loop++) {
+        int r = recvfrom(upSock, respBuf, sizeof(respBuf), 0, NULL, NULL);
+        if (r <= 0) break;
         sendto(downSock, respBuf, r, 0, (struct sockaddr*)&lastClient, lastClen);
       }
     }
@@ -252,6 +251,7 @@ private:
     if (pos >= qlen) return 0;
     if (query[pos] == 0) pos++;
     if (pos + 4 > qlen) return 0;
+    int qtype = (query[pos] << 8) | query[pos + 1];
     int qend = pos + 4;
 
     memcpy(out, query, 2);
@@ -269,6 +269,17 @@ private:
     out[p++] = 0x00; out[p++] = 0x04;
     out[p++] = captiveIp[0]; out[p++] = captiveIp[1];
     out[p++] = captiveIp[2]; out[p++] = captiveIp[3];
+    if (qtype == 28) {
+      out[p++] = 0xC0; out[p++] = 0x0C;
+      out[p++] = 0x00; out[p++] = 0x1C;
+      out[p++] = 0x00; out[p++] = 0x01;
+      out[p++] = 0x00; out[p++] = 0x00; out[p++] = 0x00; out[p++] = 0x3C;
+      out[p++] = 0x00; out[p++] = 0x10;
+      for (int i = 0; i < 10; i++) out[p++] = 0;
+      out[p++] = 0xFF; out[p++] = 0xFF;
+      out[p++] = captiveIp[0]; out[p++] = captiveIp[1];
+      out[p++] = captiveIp[2]; out[p++] = captiveIp[3];
+    }
     return p;
   }
 };
@@ -707,8 +718,28 @@ struct PortalSession {
 };
 std::vector<PortalSession> portalSessions;
 
+String macToString(const uint8_t *mac) {
+  char buf[18];
+  snprintf(buf, sizeof(buf), "%02X:%02X:%02X:%02X:%02X:%02X",
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  return String(buf);
+}
+
+String ipToMac(const IPAddress &ip) {
+  esp_netif_sta_list_t staListNetif;
+  if (esp_netif_get_sta_list(&staListNetif) != ESP_OK) return ip.toString();
+  for (int i = 0; i < staListNetif.num; i++) {
+    IPAddress staIp = IPAddress(staListNetif.sta[i].ip.addr);
+    if (staIp == ip) {
+      return macToString(staListNetif.sta[i].mac);
+    }
+  }
+  return ip.toString();
+}
+
 String clientMac(AsyncWebServerRequest *r) {
-  return r->client()->remoteIP().toString();
+  IPAddress ip = r->client()->remoteIP();
+  return ipToMac(ip);
 }
 
 bool portalSessionActive(AsyncWebServerRequest *r, bool touch = true) {
@@ -779,6 +810,16 @@ void purgeSessionsByVoucher(const String &code) {
   }
 }
 
+void purgeSessionByMac(const String &mac) {
+  for (auto it = portalSessions.begin(); it != portalSessions.end();) {
+    if (it->mac.equalsIgnoreCase(mac)) {
+      it = portalSessions.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
 String page(const char *head, const char *body) {
   String out;
   out.reserve(12000);
@@ -797,7 +838,14 @@ bool adminOk(AsyncWebServerRequest *r) {
 }
 
 void redirectToPortal(AsyncWebServerRequest *r) {
-  AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Login portal");
+  String body = "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url=http://";
+  body += PORTAL_HOSTNAME;
+  body += "/\"><title>Redirect</title></head><body><p>Redirecting to <a href=\"http://";
+  body += PORTAL_HOSTNAME;
+  body += "/\">login portal</a>...</p><script>location.replace('http://";
+  body += PORTAL_HOSTNAME;
+  body += "/');</script></body></html>";
+  AsyncWebServerResponse *res = r->beginResponse(302, "text/html; charset=utf-8", body);
   res->addHeader("Location", String("http://") + PORTAL_HOSTNAME + "/");
   res->addHeader("Cache-Control", "no-store");
   res->addHeader("Connection", "close");
@@ -820,11 +868,7 @@ void setupRoutes() {
       r->send(res);
       return;
     }
-    AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Login portal");
-    res->addHeader("Location", String("http://") + PORTAL_HOSTNAME + "/");
-    res->addHeader("Cache-Control", "no-store");
-    res->addHeader("Connection", "close");
-    r->send(res);
+    redirectToPortal(r);
   };
 
   server.on("/generate_204", HTTP_GET, connectivityCheck);
@@ -838,6 +882,15 @@ void setupRoutes() {
   server.on("/connecttest.txt", HTTP_GET, connectivityCheck);
   server.on("/ncsi.txt", HTTP_GET, connectivityCheck);
   server.on("/redirect", HTTP_GET, connectivityCheck);
+  server.on("/canonical.html", HTTP_GET, connectivityCheck);
+  server.on("/kindle-wifi/wifistub.html", HTTP_GET, connectivityCheck);
+  server.on("/kindle-wifi/wifistub", HTTP_GET, connectivityCheck);
+  server.on("/wpad.dat", HTTP_GET, connectivityCheck);
+  server.on("/captiveportal.html", HTTP_GET, connectivityCheck);
+  server.on("/check_network_status.txt", HTTP_GET, connectivityCheck);
+  server.on("/mobile/status.php", HTTP_GET, connectivityCheck);
+  server.on("/probe.html", HTTP_GET, connectivityCheck);
+  server.on("/network-test", HTTP_GET, connectivityCheck);
   server.on("/success.txt", HTTP_GET, [](AsyncWebServerRequest *r){
     if (portalSessionActive(r, false)) {
       AsyncWebServerResponse *res = r->beginResponse(200, "text/plain", "success");
@@ -847,7 +900,6 @@ void setupRoutes() {
     }
     redirectToPortal(r);
   });
-  server.on("/canonical.html", HTTP_GET, connectivityCheck);
 
   server.on("/api/session", HTTP_GET, [](AsyncWebServerRequest *r) {
     const String key = clientMac(r);
@@ -1064,9 +1116,20 @@ void setupRoutes() {
 
   server.onNotFound([](AsyncWebServerRequest *r){
     String host = r->host();
+    IPAddress localIp = r->client()->localIP();
+    if (localIp == AP_IP) {
+      if (portalSessionActive(r, false)) {
+        r->send(404, "text/plain", "Not found");
+        return;
+      }
+      redirectToPortal(r);
+      return;
+    }
     if (host.indexOf("generate_204") >= 0 || host.indexOf("gstatic.com") >= 0 ||
         host.indexOf("android.com") >= 0 || host.indexOf("apple.com") >= 0 ||
-        host.indexOf("msftconnecttest.com") >= 0 || host.indexOf("msftncsi.com") >= 0) {
+        host.indexOf("msftconnecttest.com") >= 0 || host.indexOf("msftncsi.com") >= 0 ||
+        host.indexOf("kindle") >= 0 || host.indexOf("firefox") >= 0 ||
+        host.indexOf("mozilla") >= 0 || host.indexOf("ubuntu") >= 0) {
       if (portalSessionActive(r, false)) {
         AsyncWebServerResponse *res = r->beginResponse(204, "text/plain", "");
         res->addHeader("Cache-Control", "no-store");
@@ -1074,11 +1137,7 @@ void setupRoutes() {
         r->send(res);
         return;
       }
-      AsyncWebServerResponse *res = r->beginResponse(302, "text/plain", "Login portal");
-      res->addHeader("Location", String("http://") + PORTAL_HOSTNAME + "/");
-      res->addHeader("Cache-Control", "no-store");
-      res->addHeader("Connection", "close");
-      r->send(res);
+      redirectToPortal(r);
       return;
     }
     if (portalSessionActive(r, false)) {
