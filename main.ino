@@ -727,15 +727,6 @@ String macToString(const uint8_t *mac) {
 }
 
 String ipToMac(const IPAddress &ip) {
-  wifi_sta_list_t staList;
-  if (esp_wifi_ap_get_sta_list(&staList) == ESP_OK) {
-    for (int i = 0; i < staList.num; i++) {
-      IPAddress staIp = WiFi.softAPgetStationIp(i);
-      if (staIp == ip) {
-        return macToString(staList.sta[i].mac);
-      }
-    }
-  }
   ip4_addr_t queryIp;
   queryIp.addr = ip;
   for (int i = 0; i < 16; i++) {
