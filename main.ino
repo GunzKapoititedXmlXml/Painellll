@@ -14,6 +14,7 @@
 #include <pgmspace.h>
 #include <lwip/sockets.h>
 #include <lwip/inet.h>
+#include <lwip/etharp.h>
 
 #define DEVICE_NAME          "HOTSPOT VOUCHER"
 #define PORTAL_HOSTNAME      "hotspot.login.vcr"
@@ -726,12 +727,24 @@ String macToString(const uint8_t *mac) {
 }
 
 String ipToMac(const IPAddress &ip) {
-  esp_netif_sta_list_t staListNetif;
-  if (esp_netif_get_sta_list(&staListNetif) != ESP_OK) return ip.toString();
-  for (int i = 0; i < staListNetif.num; i++) {
-    IPAddress staIp = IPAddress(staListNetif.sta[i].ip.addr);
-    if (staIp == ip) {
-      return macToString(staListNetif.sta[i].mac);
+  wifi_sta_list_t staList;
+  if (esp_wifi_ap_get_sta_list(&staList) == ESP_OK) {
+    for (int i = 0; i < staList.num; i++) {
+      IPAddress staIp = WiFi.softAPgetStationIP(i);
+      if (staIp == ip) {
+        return macToString(staList.sta[i].mac);
+      }
+    }
+  }
+  ip4_addr_t queryIp;
+  queryIp.addr = ip;
+  for (int i = 0; i < 16; i++) {
+    ip4_addr_t *foundIp = nullptr;
+    struct eth_addr *foundMac = nullptr;
+    if (etharp_get_entry(i, &foundIp, nullptr, &foundMac) && foundIp && foundMac) {
+      if (foundIp->addr == queryIp.addr) {
+        return macToString(foundMac->addr);
+      }
     }
   }
   return ip.toString();
