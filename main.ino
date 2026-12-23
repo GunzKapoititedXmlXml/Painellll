@@ -46,7 +46,7 @@
 #define UPSTREAM_DNS_2       "1.1.1.1"
 #define AUTO_STA_SSID        "gunz"
 #define AUTO_STA_PASS        "gunzxyz123"
-#define MAX_AP_CLIENTS       16
+#define MAX_AP_CLIENTS       10
 
 static const char STYLE_JS[] PROGMEM = R"HSP(
 <style>
@@ -147,6 +147,7 @@ public:
   void updateInternetStatus();
   void setDhcpDns(bool upstream);
   void ensureAutoConnect();
+  uint8_t pickBestChannel();
 private:
   Preferences prefs;
   String currentApSsid, currentApPass, currentStaSsid, currentStaPass;
@@ -190,19 +191,21 @@ public:
   void setCaptiveMode(bool on) {
     captive = on;
     forwardCount = 0;
+    clientQueue.clear();
   }
   bool isCaptive() const { return captive; }
 
   void poll() {
     if (downSock < 0 || upSock < 0) return;
-    for (int loop = 0; loop < 24; loop++) {
+
+    // Proses maksimal 8 paket per panggilan
+    for (int loop = 0; loop < 8; loop++) {
       uint8_t buf[512];
       struct sockaddr_in client;
       socklen_t clen = sizeof(client);
       int n = recvfrom(downSock, buf, sizeof(buf), 0, (struct sockaddr*)&client, &clen);
       if (n <= 0) break;
-      lastClient = client;
-      lastClen = clen;
+
       if (captive) {
         if (n >= 12) {
           int respLen = buildCaptiveResponse(buf, n, respBuf);
@@ -211,6 +214,10 @@ public:
           }
         }
       } else {
+        // Simpan client di queue FIFO untuk balasan nanti
+        if (clientQueue.size() < 16) {
+          clientQueue.push_back({client, clen});
+        }
         struct sockaddr_in up = {};
         up.sin_family = AF_INET;
         up.sin_port = htons(53);
@@ -223,10 +230,16 @@ public:
     }
 
     if (!captive) {
-      for (int loop = 0; loop < 24; loop++) {
-        int r = recvfrom(upSock, respBuf, sizeof(respBuf), 0, NULL, NULL);
+      for (int loop = 0; loop < 8; loop++) {
+        uint8_t ubuf[512];
+        int r = recvfrom(upSock, ubuf, sizeof(ubuf), 0, NULL, NULL);
         if (r <= 0) break;
-        sendto(downSock, respBuf, r, 0, (struct sockaddr*)&lastClient, lastClen);
+        if (!clientQueue.empty()) {
+          struct sockaddr_in target = clientQueue.front().first;
+          socklen_t tlen = clientQueue.front().second;
+          clientQueue.erase(clientQueue.begin());
+          sendto(downSock, ubuf, r, 0, (struct sockaddr*)&target, tlen);
+        }
       }
     }
   }
@@ -239,8 +252,7 @@ private:
   bool captive = true;
   uint8_t respBuf[512];
   uint32_t forwardCount = 0;
-  struct sockaddr_in lastClient = {};
-  socklen_t lastClen = 0;
+  std::vector<std::pair<struct sockaddr_in, socklen_t>> clientQueue;
 
   int buildCaptiveResponse(const uint8_t* query, int qlen, uint8_t* out) {
     if (qlen < 12 + 5) return 0;
@@ -511,6 +523,28 @@ void VoucherManager::fillJson(JsonArray arr) const {
   }
 }
 
+uint8_t WifiManager::pickBestChannel() {
+  WiFi.scanDelete();
+  int count = WiFi.scanNetworks(false, true, false, 300);
+  int channelCount[14] = {0};
+  if (count > 0) {
+    for (int i = 0; i < count; i++) {
+      int ch = WiFi.channel(i);
+      if (ch >= 1 && ch <= 13) channelCount[ch]++;
+    }
+  }
+  WiFi.scanDelete();
+  int bestCh = 1;
+  int bestScore = 999;
+  for (int ch = 1; ch <= 13; ch++) {
+    if (channelCount[ch] < bestScore) {
+      bestScore = channelCount[ch];
+      bestCh = ch;
+    }
+  }
+  return (uint8_t)bestCh;
+}
+
 void WifiManager::begin(DNSServer &dns) {
   dnsServer = &dns;
   prefs.begin("hotspot-vcr", false);
@@ -527,12 +561,13 @@ void WifiManager::begin(DNSServer &dns) {
   WiFi.setAutoReconnect(true);
   WiFi.persistent(false);
   esp_wifi_set_ps(WIFI_PS_NONE);
-  esp_wifi_set_max_tx_power(80);
+  WiFi.setTxPower(WIFI_POWER_19_5dBm);
   WiFi.softAPConfig(AP_IP, AP_GATEWAY, AP_SUBNET);
   if (currentApPass.length() > 0 && currentApPass.length() < 8) currentApPass = "";
+  uint8_t bestCh = pickBestChannel();
   WiFi.softAP(currentApSsid.c_str(),
               currentApPass.length() ? currentApPass.c_str() : nullptr,
-              1, 0, MAX_AP_CLIENTS);
+              bestCh, 0, MAX_AP_CLIENTS);
   delay(150);
   setDhcpDns(false);
   WiFi.onEvent([this](WiFiEvent_t event, WiFiEventInfo_t info) {
@@ -592,8 +627,9 @@ bool WifiManager::connectStation(const String &ssid, const String &pass) {
 
 bool WifiManager::setAccessPoint(const String &ssid, const String &pass) {
   if (ssid.length() < 1 || ssid.length() > 32 || (pass.length() > 0 && pass.length() < 8) || pass.length() > 63) return false;
+  uint8_t bestCh = pickBestChannel();
   if (!WiFi.softAP(ssid.c_str(), pass.length() ? pass.c_str() : nullptr,
-                   1, 0, MAX_AP_CLIENTS)) return false;
+                   bestCh, 0, MAX_AP_CLIENTS)) return false;
   currentApSsid = ssid;
   currentApPass = pass;
   prefs.putString("ap_ssid", currentApSsid);
@@ -1249,5 +1285,5 @@ void loop() {
     }
   }
 
-  delay(1);
+  yield();
 }
