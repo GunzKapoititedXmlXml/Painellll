@@ -195,7 +195,7 @@ public:
 
   void poll() {
     if (downSock < 0 || upSock < 0) return;
-    for (int loop = 0; loop < 8; loop++) {
+    for (int loop = 0; loop < 24; loop++) {
       uint8_t buf[512];
       struct sockaddr_in client;
       socklen_t clen = sizeof(client);
@@ -223,7 +223,7 @@ public:
     }
 
     if (!captive) {
-      for (int loop = 0; loop < 8; loop++) {
+      for (int loop = 0; loop < 24; loop++) {
         int r = recvfrom(upSock, respBuf, sizeof(respBuf), 0, NULL, NULL);
         if (r <= 0) break;
         sendto(downSock, respBuf, r, 0, (struct sockaddr*)&lastClient, lastClen);
