@@ -287,6 +287,7 @@ jobs:
 
             MERGE_ARGS=(
               --chip esp32c3
+              merge_bin
               --output "${FINAL_BIN}"
               --flash_mode dio
               --flash_freq 80m
@@ -299,7 +300,8 @@ jobs:
             fi
             MERGE_ARGS+=( 0x10000 "${APP}" )
 
-            python3 -m esptool --chip esp32c3 merge_bin "${MERGE_ARGS[@]}"
+            echo ">>> Running: python3 -m esptool ${MERGE_ARGS[*]}"
+            python3 -m esptool "${MERGE_ARGS[@]}"
 
             if [ ! -f "${FINAL_BIN}" ]; then
               echo "ERROR: merge_bin gagal!"
