@@ -16,15 +16,11 @@ on:
           - esp8266
 
 jobs:
-  # ==========================================================
-  # JOB 1: Siapkan sketch & tentukan board
-  # ==========================================================
   prepare:
     runs-on: ubuntu-latest
     outputs:
       sketch_dir: ${{ steps.source.outputs.sketch_dir }}
       sketch_basename: ${{ steps.source.outputs.sketch_basename }}
-      board: ${{ steps.matrix.outputs.board }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -67,49 +63,31 @@ jobs:
           shopt -u nullglob
 
           if [ -d "./data" ]; then
-            echo "Moving data/ into sketch folder"
             mv ./data "${SKETCH_DIR}/data"
           fi
-
-          echo "=== Final sketch directory ==="
-          ls -la "${SKETCH_DIR}"
 
           echo "sketch_dir=${SKETCH_DIR}" >> "$GITHUB_OUTPUT"
           echo "sketch_basename=${SKETCH_BASENAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Pick board from input
-        id: matrix
-        shell: bash
-        run: |
-          set -euo pipefail
-          PICKED="${{ github.event.inputs.board || 'esp32c3' }}"
-          echo ">>> Picked board: ${PICKED}"
-
-          case "${PICKED}" in
-            esp32c3|esp8266)
-              echo "board=${PICKED}" >> "$GITHUB_OUTPUT"
-              ;;
-            *)
-              echo "ERROR: board tidak valid: ${PICKED}"
-              exit 1
-              ;;
-          esac
-
-  # ==========================================================
-  # JOB 2: Build
-  # ==========================================================
   build:
     needs: prepare
     runs-on: ubuntu-latest
 
     env:
+      BOARD: ${{ github.event.inputs.board || 'esp32c3' }}
       SKETCH_DIR: ${{ needs.prepare.outputs.sketch_dir }}
       SKETCH_BASENAME: ${{ needs.prepare.outputs.sketch_basename }}
-      BOARD: ${{ needs.prepare.outputs.board }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Debug board
+        shell: bash
+        run: |
+          echo ">>> input board  = '${{ github.event.inputs.board }}'"
+          echo ">>> env.BOARD    = '${BOARD}'"
+          echo ">>> event_name   = '${{ github.event_name }}'"
 
       - name: Re-prepare sketch folder
         shell: bash
@@ -129,8 +107,16 @@ jobs:
             mv ./data "${SKETCH_DIR_LOCAL}/data"
           fi
 
-          echo "=== Sketch dir ==="
           ls -la "${SKETCH_DIR_LOCAL}"
+
+      - name: Validate board
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${BOARD}" in
+            esp32c3|esp8266) echo "OK: board = ${BOARD}" ;;
+            *) echo "ERROR: board tidak valid: '${BOARD}'"; exit 1 ;;
+          esac
 
       - name: Set FQBN based on board
         shell: bash
@@ -196,13 +182,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           grep -rhoE '^\s*#\s*include\s*[<"][^>"]+[>"]' "${SKETCH_DIR}" \
             --include='*.ino' --include='*.h' --include='*.hpp' --include='*.cpp' --include='*.c' \
             | sed -E 's/^\s*#\s*include\s*[<"]([^>"]+)[>"]/\1/' \
             | sort -u > /tmp/all_includes.txt
-
-          echo "=== All includes ==="
           cat /tmp/all_includes.txt
 
           find "${SKETCH_DIR}" -maxdepth 1 -type f \( -name '*.h' -o -name '*.hpp' \) \
@@ -211,7 +194,6 @@ jobs:
           SKIP_REGEX='Arduino\.h|WiFi\.h|WiFiClient\.h|WiFiClientSecure\.h|WiFiUdp\.h|WiFiMulti\.h|IPAddress\.h|Update\.h|Preferences\.h|DNSServer\.h|WebServer\.h|WebServerSecure\.h|LittleFS\.h|FS\.h|SPI\.h|SPIFFS\.h|SD\.h|EEPROM\.h|Wire\.h|HardwareSerial\.h|SoftwareSerial\.h|BluetoothSerial\.h|ArduinoOTA\.h|BLE.*\.h|esp_[a-zA-Z0-9_]+\.h|soc/.*|driver/.*|hal/.*|freertos/.*|rom/.*|sys/.*|machine/.*|time\.h|std[a-z]*\.h|stdio\.h|stdlib\.h|string\.h|math\.h|float\.h|inttypes\.h|ctype\.h|errno\.h|limits\.h|stdint\.h|stddef\.h|stdbool\.h|stdarg\.h|pgmspace\.h|avr/.*|util/.*|functional|vector|map|set|algorithm|iterator|memory|array|deque|list|queue|stack|tuple|utility|type_traits|numeric|new|cstdint|cstdio|cstdlib|cstring|cmath|cctype|climits|cerrno|cassert|cstdarg|ctime|chrono|thread|mutex|atomic|bitset|sstream|iostream|fstream|iomanip|ostream|istream|streambuf|locale|codecvt|regex|random|complex|valarray|exception|stdexcept|typeinfo|typeindex|initializer_list|unordered_map|unordered_set|forward_list|ratio|scoped_allocator|system_error|cfenv|cfloat|cinttypes|clocale|csetjmp|csignal|cuchar|cwchar|cwctype|ciso646|ccomplex|ctgmath|cstdalign|cstdbool|string_view|optional|variant|any|filesystem|charconv|execution|bit|compare|concepts|coroutine|numbers|ranges|span|source_location|stop_token|syncstream|version|ESP8266WiFi\.h|ESP8266WebServer\.h|ESP8266HTTPClient\.h|ESP8266mDNS\.h|ESP8266httpUpdate\.h|ESP8266WiFiMulti\.h|ESP8266WiFiAP\.h|ESP8266WiFiSTA\.h|ESP8266WiFiScan\.h|ESP8266WiFiGeneric\.h|ESP8266WiFiType\.h|esp8266\.h|user_interface\.h|dns\.h|napt\.h|lwip/.*|netif\.h|ets_sys\.h|osapi\.h|uart\.h|gpio\.h|pwm\.h|adc\.h|i2c\.h|spi\.h|uart_register\.h|eagle_soc\.h|etshal\.h|c_types\.h'
 
           RAW_LIBS="$(grep -vE "^(${SKIP_REGEX})$" /tmp/all_includes.txt || true)"
-
           if [ -s /tmp/local_headers.txt ]; then
             RAW_LIBS="$(echo "${RAW_LIBS}" | grep -vFf /tmp/local_headers.txt || true)"
           fi
@@ -219,9 +201,7 @@ jobs:
           : > /tmp/libs_to_install.txt
           while IFS= read -r hdr; do
             [ -z "$hdr" ] && continue
-            base="$(basename "$hdr")"
-            base="${base%.h}"
-            base="${base%.hpp}"
+            base="$(basename "$hdr")"; base="${base%.h}"; base="${base%.hpp}"
             case "$base" in
               Adafruit_GFX)                echo "REG:Adafruit GFX Library" ;;
               Adafruit_SSD1306)            echo "REG:Adafruit SSD1306" ;;
@@ -259,7 +239,7 @@ jobs:
               RTClib)                      echo "REG:RTClib" ;;
               *)
                 if arduino-cli lib list 2>/dev/null | grep -qiE "\b${base}\b"; then
-                  echo ">>> skip (sudah terpasang): ${base}"
+                  echo ">>> skip: ${base}"
                 else
                   echo "REG:$base" >> /tmp/libs_to_install.txt
                 fi
@@ -268,7 +248,6 @@ jobs:
           done <<< "${RAW_LIBS}"
 
           sort -u -o /tmp/libs_to_install.txt /tmp/libs_to_install.txt
-          echo "=== Libraries to install ==="
           cat /tmp/libs_to_install.txt || true
 
       - name: Clean old conflicting libraries
@@ -303,13 +282,10 @@ jobs:
           done < /tmp/libs_to_install.txt
           arduino-cli lib list
           if [ "${FAILED}" -ne 0 ]; then
-            echo "ERROR: One or more libraries failed to install!"
+            echo "ERROR: library install gagal!"
             exit 1
           fi
 
-      # ============================================
-      # COMPILE + MERGE => 1 file .bin
-      # ============================================
       - name: Compile & merge firmware (single .bin)
         shell: bash
         run: |
@@ -320,6 +296,7 @@ jobs:
           mkdir -p "${OUT_RAW}" "${OUT_FINAL}"
 
           echo "=== Compiling for ${BOARD} ==="
+          echo ">>> FQBN=${FQBN}"
           arduino-cli compile \
             --fqbn "${FQBN}" \
             --warnings default \
@@ -374,7 +351,7 @@ jobs:
             if [ -n "${BOOT_APP0}" ] && [ -f "${BOOT_APP0}" ]; then
               MERGE_ARGS+=( 0xe000 "${BOOT_APP0}" )
             else
-              echo "WARNING: boot_app0.bin tidak ditemukan, skip 0xe000"
+              echo "WARNING: boot_app0.bin tidak ditemukan"
             fi
             MERGE_ARGS+=( 0x10000 "${APP}" )
 
