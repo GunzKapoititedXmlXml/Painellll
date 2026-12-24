@@ -20,53 +20,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Prepare sketch folder
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          echo "=== Repo tree ==="
-          find . -maxdepth 3 -type f -not -path './.git/*' | sort || true
-
-          INO_LIST="$(find . -maxdepth 1 -type f -name '*.ino' | sort)"
-          if [ -z "${INO_LIST}" ]; then
-            echo "ERROR: No .ino found at repository root."
-            exit 1
-          fi
-
-          SKETCH=""
-          BEST_SIZE=0
-          while IFS= read -r f; do
-            [ -z "$f" ] && continue
-            sz=$(stat -c%s "$f")
-            if [ "$sz" -gt "$BEST_SIZE" ]; then
-              BEST_SIZE=$sz
-              SKETCH="$f"
-            fi
-          done <<< "${INO_LIST}"
-
-          echo "Selected main sketch: ${SKETCH} (size ${BEST_SIZE})"
-          SKETCH_BASENAME="$(basename "${SKETCH}" .ino)"
-          SKETCH_DIR="./${SKETCH_BASENAME}"
-          mkdir -p "${SKETCH_DIR}"
-
-          shopt -s nullglob
-          for f in *.ino *.h *.hpp *.cpp *.c; do
-            [ -f "$f" ] || continue
-            mv "$f" "${SKETCH_DIR}/"
-          done
-          shopt -u nullglob
-
-          if [ -d "./data" ]; then
-            mv ./data "${SKETCH_DIR}/data"
-          fi
-
-          echo "=== Final sketch directory ==="
-          ls -la "${SKETCH_DIR}"
-
-          echo "SKETCH_DIR=${SKETCH_DIR}" >> "$GITHUB_ENV"
-          echo "SKETCH_BASENAME=${SKETCH_BASENAME}" >> "$GITHUB_ENV"
-
       - name: Resolve board & FQBN
         shell: bash
         run: |
@@ -95,6 +48,54 @@ jobs:
           echo ">>> FQBN = ${FQBN}"
           echo "BOARD=${BOARD}" >> "$GITHUB_ENV"
           echo "FQBN=${FQBN}" >> "$GITHUB_ENV"
+
+      - name: Select sketch file based on board
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Pilih file .ino sesuai board
+          if [ "${BOARD}" = "esp32c3" ]; then
+            SKETCH_FILE="main.ino"
+          elif [ "${BOARD}" = "esp8266" ]; then
+            SKETCH_FILE="Esp8266.ino"
+          else
+            echo "ERROR: board tidak dikenal"
+            exit 1
+          fi
+
+          if [ ! -f "${SKETCH_FILE}" ]; then
+            echo "ERROR: file ${SKETCH_FILE} tidak ditemukan di root repo!"
+            echo "File .ino yang ada:"
+            find . -maxdepth 1 -name '*.ino' -type f
+            exit 1
+          fi
+
+          SKETCH_BASENAME="$(basename "${SKETCH_FILE}" .ino)"
+          SKETCH_DIR="./${SKETCH_BASENAME}"
+          mkdir -p "${SKETCH_DIR}"
+
+          # Pindahkan HANYA file .ino yang dipilih + file pendukung (.h/.hpp/.cpp/.c)
+          mv "${SKETCH_FILE}" "${SKETCH_DIR}/"
+
+          # Pindahkan file pendukung kalau ada (kecuali .ino lain)
+          shopt -s nullglob
+          for f in *.h *.hpp *.cpp *.c; do
+            [ -f "$f" ] || continue
+            mv "$f" "${SKETCH_DIR}/"
+          done
+          shopt -u nullglob
+
+          # Pindahkan data/ kalau ada
+          if [ -d "./data" ]; then
+            mv ./data "${SKETCH_DIR}/data"
+          fi
+
+          echo "=== Sketch directory ==="
+          ls -la "${SKETCH_DIR}"
+
+          echo "SKETCH_DIR=${SKETCH_DIR}" >> "$GITHUB_ENV"
+          echo "SKETCH_BASENAME=${SKETCH_BASENAME}" >> "$GITHUB_ENV"
 
       - name: Setup Arduino CLI
         uses: arduino/setup-arduino-cli@v2
@@ -147,6 +148,7 @@ jobs:
             | sed -E 's/^\s*#\s*include\s*[<"]([^>"]+)[>"]/\1/' \
             | sort -u > /tmp/all_includes.txt
 
+          echo "=== Includes ==="
           cat /tmp/all_includes.txt
 
           find "${SKETCH_DIR}" -maxdepth 1 -type f \( -name '*.h' -o -name '*.hpp' \) \
@@ -207,6 +209,11 @@ jobs:
           echo "=== Libraries ==="
           cat /tmp/libs.txt || true
 
+          if [ ! -s /tmp/libs.txt ]; then
+            echo "No external libraries detected."
+            exit 0
+          fi
+
           FAILED=0
           while IFS= read -r lib; do
             [ -z "$lib" ] && continue
@@ -237,6 +244,7 @@ jobs:
 
           echo "=== Compiling for BOARD=${BOARD} ==="
           echo "=== FQBN=${FQBN} ==="
+          echo "=== Sketch dir: ${SKETCH_DIR} ==="
 
           arduino-cli compile \
             --fqbn "${FQBN}" \
