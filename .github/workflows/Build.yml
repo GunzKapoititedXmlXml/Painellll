@@ -54,7 +54,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Pilih file .ino sesuai board
           if [ "${BOARD}" = "esp32c3" ]; then
             SKETCH_FILE="main.ino"
           elif [ "${BOARD}" = "esp8266" ]; then
@@ -75,10 +74,8 @@ jobs:
           SKETCH_DIR="./${SKETCH_BASENAME}"
           mkdir -p "${SKETCH_DIR}"
 
-          # Pindahkan HANYA file .ino yang dipilih + file pendukung (.h/.hpp/.cpp/.c)
           mv "${SKETCH_FILE}" "${SKETCH_DIR}/"
 
-          # Pindahkan file pendukung kalau ada (kecuali .ino lain)
           shopt -s nullglob
           for f in *.h *.hpp *.cpp *.c; do
             [ -f "$f" ] || continue
@@ -86,7 +83,6 @@ jobs:
           done
           shopt -u nullglob
 
-          # Pindahkan data/ kalau ada
           if [ -d "./data" ]; then
             mv ./data "${SKETCH_DIR}/data"
           fi
@@ -233,6 +229,14 @@ jobs:
             exit 1
           fi
 
+      - name: Install esptool
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "esptool>=4.5,<5"
+          python3 -m esptool version
+
       - name: Compile & merge firmware single bin
         shell: bash
         run: |
@@ -268,13 +272,6 @@ jobs:
             fi
             cp -v "${SRC_BIN}" "${FINAL_BIN}"
           else
-            ESPTOOL_PY="$(find ~/.arduino15/packages/esp32 -type f -name 'esptool.py' 2>/dev/null | head -n1 || true)"
-            if [ -z "${ESPTOOL_PY}" ]; then
-              echo "ERROR: esptool.py tidak ditemukan!"
-              exit 1
-            fi
-            echo ">>> Using esptool: ${ESPTOOL_PY}"
-
             BOOTLOADER="${OUT_RAW}/${SKETCH_BASENAME}.ino.bootloader.bin"
             PARTITIONS="${OUT_RAW}/${SKETCH_BASENAME}.ino.partitions.bin"
             APP="${OUT_RAW}/${SKETCH_BASENAME}.ino.bin"
@@ -302,7 +299,7 @@ jobs:
             fi
             MERGE_ARGS+=( 0x10000 "${APP}" )
 
-            python3 "${ESPTOOL_PY}" --chip esp32c3 merge_bin "${MERGE_ARGS[@]}"
+            python3 -m esptool --chip esp32c3 merge_bin "${MERGE_ARGS[@]}"
 
             if [ ! -f "${FINAL_BIN}" ]; then
               echo "ERROR: merge_bin gagal!"
