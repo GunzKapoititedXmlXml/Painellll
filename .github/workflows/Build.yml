@@ -1,9 +1,6 @@
 name: Build ESP8266 & ESP32-C3 firmware
 
 on:
-  push:
-    branches: [main, master]
-  pull_request:
   workflow_dispatch:
     inputs:
       board:
@@ -24,7 +21,6 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Prepare sketch folder
-        id: source
         shell: bash
         run: |
           set -euo pipefail
@@ -76,7 +72,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Ambil input; kalau push/PR, fallback ke esp32c3
           BOARD="${{ github.event.inputs.board }}"
           if [ -z "${BOARD}" ]; then
             BOARD="esp32c3"
@@ -114,7 +109,7 @@ jobs:
           restore-keys: |
             arduino-${{ env.BOARD }}-
 
-      - name: Install core (ESP32-C3 atau ESP8266)
+      - name: Install core
         shell: bash
         run: |
           set -euo pipefail
@@ -147,7 +142,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Deteksi include
           grep -rhoE '^\s*#\s*include\s*[<"][^>"]+[>"]' "${SKETCH_DIR}" \
             --include='*.ino' --include='*.h' --include='*.hpp' --include='*.cpp' --include='*.c' \
             | sed -E 's/^\s*#\s*include\s*[<"]([^>"]+)[>"]/\1/' \
@@ -232,7 +226,7 @@ jobs:
             exit 1
           fi
 
-      - name: Compile & merge firmware (single .bin)
+      - name: Compile & merge firmware single bin
         shell: bash
         run: |
           set -euo pipefail
