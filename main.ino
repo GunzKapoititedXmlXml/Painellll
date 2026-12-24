@@ -20,8 +20,8 @@
 #define AP_DEFAULT_SSID      "wifi voucher"
 #define AP_DEFAULT_PASSWORD  ""
 #define ADMIN_CODE           "gunzxyz123"
-#define AP_IP                IPAddress(11,11,10,1)
-#define AP_GATEWAY           IPAddress(11,11,10,1)
+#define AP_IP                IPAddress(172,217,28,1)
+#define AP_GATEWAY           IPAddress(172,217,28,1)
 #define AP_SUBNET            IPAddress(255,255,255,0)
 
 #define LED1_PIN             4
@@ -49,7 +49,7 @@
 
 static const char STYLE_JS[] PROGMEM = R"HSP(
 <style>
-:root{--bg:#090b0e;--panel:#15191e;--line:#343b43;--muted:#aab2bb;--cyan:#38bdf8;--blue:#2563eb;--green:#22c55e;--red:#fb7185}*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,system-ui,Arial,sans-serif;color:#f3f4f6;background-color:#090b0e;background-image:linear-gradient(45deg,rgba(255,255,255,.035) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.035) 75%),linear-gradient(45deg,rgba(255,255,255,.035) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.035) 75%),linear-gradient(135deg,#171b20,#080a0d 55%,#1b2026);background-position:0 0,6px 6px,0 0;background-size:12px 12px,12px 12px,100% 100%;background-attachment:fixed}a{color:inherit;text-decoration:none}.wrap{width:min(1100px,94%);margin:auto;padding:28px 0}.brand{font-weight:900;letter-spacing:1.5px;font-size:22px}.sub{color:var(--muted);font-size:13px;margin-top:5px}.card{background:rgba(18,22,27,.96);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 18px 45px #0005;margin:16px 0}.login{width:min(440px,94vw);margin:8vh auto}.center{text-align:center}.logo{font-size:42px;margin:8px}.input,select{width:100%;padding:15px 16px;border-radius:12px;border:1px solid #385071;background:#101419;color:#fff;font-size:16px;margin:8px 0 14px;outline:none}.btn{border:0;border-radius:12px;padding:13px 17px;color:white;font-weight:800;background:linear-gradient(110deg,var(--cyan),var(--blue));cursor:pointer;transition:.2s;display:inline-flex;justify-content:center;align-items:center;gap:8px}.btn:hover{transform:translateY(-2px);filter:brightness(1.12)}.btn.secondary{background:#263c5d}.btn.danger{background:linear-gradient(110deg,#fb7185,#e11d48)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.tile{padding:20px;border-radius:16px;background:linear-gradient(145deg,rgba(42,48,55,.96),rgba(17,20,24,.98));border:1px solid #3a424b;min-height:118px}.tile b{display:block;margin:8px 0}.muted{color:var(--muted)}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-right:7px}.dot.on{background:var(--green);box-shadow:0 0 12px var(--green)}.badge{padding:5px 9px;border-radius:99px;font-size:12px;font-weight:800;background:#334155}.badge.active{background:#14532d;color:#bbf7d0}.badge.used{background:#713f12;color:#fde68a}.badge.expired{background:#7f1d1d;color:#fecaca}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:12px;border-bottom:1px solid #293d5b;font-size:13px}th{color:#9fb1cc}small{color:var(--muted)}.notice{padding:12px;border-radius:12px;margin:12px 0;background:#122d49}.error{background:#4c1d2b;color:#fecdd3}.success{background:#123b30;color:#bbf7d0}.spin{display:none;width:16px;height:16px;border:2px solid #ffffff66;border-top-color:white;border-radius:50%;animation:rot .7s linear infinite}@keyframes rot{to{transform:rotate(360deg)}}.wifi{padding:14px;border:1px solid var(--line);border-radius:12px;margin:8px 0}.wifi button{float:right}.footer{text-align:center;color:#7287a7;font-size:12px;padding:22px}.login-scene{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(circle at 50% 0%,#12365a 0,transparent 48%),rgba(18,22,27,.94)}.login-scene:before,.login-scene:after{content:"";position:absolute;z-index:-1;width:280px;height:280px;border:1px solid #38bdf833;border-radius:50%;left:50%;top:38%;transform:translate(-50%,-50%);animation:wave 4s ease-out infinite}.login-scene:after{animation-delay:2s}.wifi-mark{width:76px;height:76px;margin:8px auto 14px;filter:drop-shadow(0 0 12px #38bdf899);animation:float 3s ease-in-out infinite}.login-glow{position:fixed;inset:-40%;z-index:-1;pointer-events:none;background:conic-gradient(from 0deg,transparent,#0e749055,transparent,#2563eb44,transparent);filter:blur(70px);animation:orbit 18s linear infinite}@keyframes wave{0%{width:70px;height:70px;opacity:.75}100%{width:360px;height:360px;opacity:0}}@keyframes float{50%{transform:translateY(-8px)}}@keyframes orbit{to{transform:rotate(360deg)}}.wifi-choice{display:block;width:100%;text-align:left;background:#111a25;border:1px solid #334155;border-radius:12px;padding:14px;margin:8px 0;color:#fff;cursor:pointer}.wifi-choice.selected{border-color:#38bdf8;background:#12304a}.wifi-meta{display:block;color:#aab2bb;font-size:12px;margin-top:5px}.hidden{display:none!important}
+:root{--bg:#090b0e;--panel:#15191e;--line:#343b43;--muted:#aab2bb;--cyan:#38bdf8;--blue:#2563eb;--green:#22c55e;--red:#fb7185}*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Inter,system-ui,Arial,sans-serif;color:#f3f4f6;background-color:#090b0e;background-image:linear-gradient(45deg,rgba(255,255,255,.035) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.035) 75%),linear-gradient(45deg,rgba(255,255,255,.035) 25%,transparent 25%,transparent 75%,rgba(255,255,255,.035) 75%),linear-gradient(135deg,#171b20,#080a0d 55%,#1b2026);background-position:0 0,6px 6px,0 0;background-size:12px 12px,12px 12px,100% 100%;background-attachment:fixed}a{color:inherit;text-decoration:none}.wrap{width:min(1100px,94%);margin:auto;padding:28px 0}.brand{font-weight:900;letter-spacing:1.5px;font-size:22px}.sub{color:var(--muted);font-size:13px;margin-top:5px}.card{background:rgba(18,22,27,.96);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 18px 45px #0005;margin:16px 0}.login{width:min(440px,94vw);margin:8vh auto}.center{text-align:center}.logo{font-size:42px;margin:8px}.input,select{width:100%;padding:15px 16px;border-radius:12px;border:1px solid #385071;background:#101419;color:#fff;font-size:16px;margin:8px 0 14px;outline:none}.btn{border:0;border-radius:12px;padding:13px 17px;color:white;font-weight:800;background:linear-gradient(110deg,var(--cyan),var(--blue));cursor:pointer;transition:.2s;display:inline-flex;justify-content:center;align-items:center;gap:8px}.btn:hover{transform:translateY(-2px);filter:brightness(1.12)}.btn.secondary{background:#263c5d}.btn.danger{background:linear-gradient(110deg,#fb7185,#e11d48)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}.tile{padding:20px;border-radius:16px;background:linear-gradient(145deg,rgba(42,48,55,.96),rgba(17,20,24,.98));border:1px solid #3a424b;min-height:118px}.tile b{display:block;margin:8px 0}.muted{color:var(--muted)}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--red);margin-right:7px}.dot.on{background:var(--green);box-shadow:0 0 12px var(--green)}.badge{padding:5px 9px;border-radius:99px;font-size:12px;font-weight:800;background:#334155}.badge.active{background:#14532d;color:#bbf7d0}.badge.used{background:#713f12;color:#fde68a}.badge.expired{background:#7f1d1d;color:#fecaca}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:12px;border-bottom:1px solid #293d5b;font-size:13px}th{color:#9fb1cc}small{color:var(--muted)}.notice{padding:12px;border-radius:12px;margin:12px 0;background:#122d49}.error{background:#4c1d2b;color:#fecdd3}.success{background:#123b30;color:#bbf7d0}.spin{display:none;width:16px;height:16px;border:2px solid #ffffff66;border-top-color:white;border-radius:50%;animation:rot .7s linear infinite}@keyframes rot{to{transform:rotate(360deg)}}.footer{text-align:center;color:#7287a7;font-size:12px;padding:22px}.login-scene{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(circle at 50% 0%,#12365a 0,transparent 48%),rgba(18,22,27,.94)}.login-scene:before,.login-scene:after{content:"";position:absolute;z-index:-1;width:280px;height:280px;border:1px solid #38bdf833;border-radius:50%;left:50%;top:38%;transform:translate(-50%,-50%);animation:wave 4s ease-out infinite}.login-scene:after{animation-delay:2s}.wifi-mark{width:76px;height:76px;margin:8px auto 14px;filter:drop-shadow(0 0 12px #38bdf899);animation:float 3s ease-in-out infinite}.login-glow{position:fixed;inset:-40%;z-index:-1;pointer-events:none;background:conic-gradient(from 0deg,transparent,#0e749055,transparent,#2563eb44,transparent);filter:blur(70px);animation:orbit 18s linear infinite}@keyframes wave{0%{width:70px;height:70px;opacity:.75}100%{width:360px;height:360px;opacity:0}}@keyframes float{50%{transform:translateY(-8px)}}@keyframes orbit{to{transform:rotate(360deg)}}.hidden{display:none!important}
 </style>
 <script>
 const $=s=>document.querySelector(s);async function post(url,data){let r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)});return r.json()}
@@ -64,16 +64,13 @@ $('#vf').onsubmit=async e=>{e.preventDefault();let b=$('#go');busy(b,true);try{l
 </script></body></html>)HSP";
 
 static const char ADMIN_HTML[] PROGMEM = R"HSP(<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin • HOTSPOT</title>)HSP";
-static const char ADMIN_BODY[] PROGMEM = R"HSP(</head><body><div class="wrap"><header class="row"><div><div class="brand">HOTSPOT VOUCHER / ADMIN</div><div class="sub">Panel kontrol jaringan</div></div><button class="btn danger" onclick="location.href='/admin/logout'">Keluar</button></header><section class="grid"><a class="tile" href="#vouchers"><b>Voucher</b><small>Generate & kelola masa aktif</small></a><a class="tile" href="/repeater"><b>Repeater WiFi</b><small>Scan dan sambungkan STA</small></a><a class="tile" href="/settings"><b>Pengaturan Admin & WiFi</b><small>Ubah kode admin, SSID, dan password hotspot</small></a></section><section class="card"><div class="row"><h3>Status koneksi</h3><span id="sta"><i class="dot"></i>Memuat...</span></div><div id="net" class="muted">Memuat status jaringan...</div></section><section class="card" id="vouchers"><div class="row"><h3>Daftar voucher</h3><span class="muted">Aktif 12 jam sejak pertama digunakan</span></div><form id="inlineGen" class="row" style="margin:12px 0"><button class="btn" id="inlineMake" type="submit"><i class="spin"></i>＋ Generate voucher</button><span class="muted">Kode otomatis 8 karakter</span></form><div id="genResult" class="notice" hidden></div><div class="tablewrap"><table><thead><tr><th>Code</th><th>Durasi</th><th>Status</th><th>Sisa masa aktif</th><th>Aksi</th></tr></thead><tbody id="rows"></tbody></table></div></section></div><script>
+static const char ADMIN_BODY[] PROGMEM = R"HSP(</head><body><div class="wrap"><header class="row"><div><div class="brand">HOTSPOT VOUCHER / ADMIN</div><div class="sub">Panel kontrol jaringan</div></div><button class="btn danger" onclick="location.href='/admin/logout'">Keluar</button></header><section class="grid"><a class="tile" href="#vouchers"><b>Voucher</b><small>Generate & kelola masa aktif</small></a><a class="tile" href="/settings"><b>Pengaturan Admin & WiFi</b><small>Ubah kode admin, SSID, dan password hotspot</small></a></section><section class="card"><div class="row"><h3>Status koneksi</h3><span id="sta"><i class="dot"></i>Memuat...</span></div><div id="net" class="muted">Memuat status jaringan...</div></section><section class="card" id="vouchers"><div class="row"><h3>Daftar voucher</h3><span class="muted">Aktif 12 jam sejak pertama digunakan</span></div><form id="inlineGen" class="row" style="margin:12px 0"><button class="btn" id="inlineMake" type="submit"><i class="spin"></i>＋ Generate voucher</button><span class="muted">Kode otomatis 8 karakter</span></form><div id="genResult" class="notice" hidden></div><div class="tablewrap"><table><thead><tr><th>Code</th><th>Durasi</th><th>Status</th><th>Sisa masa aktif</th><th>Aksi</th></tr></thead><tbody id="rows"></tbody></table></div></section></div><script>
 function fmt(s){if(!s)return '—';let h=Math.floor(s/3600),m=Math.floor(s%3600/60),z=s%60;return `${h}j ${m}m ${z}d`}
 async function refresh(){try{let r=await fetch('/api/admin/status',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);let d=await r.json();$('#sta').innerHTML=`<i class="dot ${d.connected?'on':''}"></i>${d.connected?'Terhubung':'Belum terhubung'}`;$('#net').textContent=`AP: ${d.ap} • STA: ${d.ssid||'—'} • IP: ${d.ip||'—'} • NAPT: ${d.napt?'Aktif':'Nonaktif'} • Sesi aktif: ${d.sessions||0}`;$('#rows').innerHTML=(d.vouchers||[]).map(v=>`<tr><td><b>${v.code}</b></td><td>${fmt(v.duration)}</td><td><span class="badge ${v.status}">${v.status==='used'?'Terpakai':v.status==='expired'?'Kadaluarsa':'Belum dipakai'}</span></td><td>${v.status==='used'?fmt(v.remaining):'—'}</td><td>${v.status==='used'||v.status==='expired'?`<button class="btn danger" onclick="del('${v.code}')">Hapus</button>`:'—'}</td></tr>`).join('')||'<tr><td colspan="5">Belum ada voucher</td></tr>'}catch(e){$('#net').textContent='Gagal memuat status. Muat ulang halaman atau login kembali.'}}
 async function del(code){if(!confirm('Hapus voucher '+code+'?'))return;try{let d=await post('/api/admin/delete',{code});msg('#genResult',d.message||'Permintaan selesai',d.ok);refresh()}catch(e){msg('#genResult','Gagal menghapus voucher. Periksa koneksi.')}}
 $('#inlineGen').onsubmit=async e=>{e.preventDefault();let b=$('#inlineMake');busy(b,true);try{let d=await post('/api/admin/generate',{});msg('#genResult',d.message+(d.codes?'\nKode: '+d.codes:''),d.ok);if(d.ok)refresh()}catch(e){msg('#genResult','Gagal menghubungi ESP32. Periksa koneksi.') }finally{busy(b,false)}};
 refresh();setInterval(refresh,10000);
 </script></body></html>)HSP";
-
-static const char REPEATER_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repeater</title>)HSP";
-static const char REPEATER_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><div class="row"><h2>Repeater WiFi</h2><button class="btn" id="scanBtn" onclick="scan()"><i class="spin"></i> Scan WiFi sekitar</button></div><p class="muted">Pilih jaringan dari hasil pemindaian. Kolom password akan muncul setelah jaringan dipilih.</p><div id="list" class="muted">Tekan Scan WiFi untuk mendeteksi jaringan sekitar.</div><form id="connect" class="hidden"><h3 id="chosen">Sambungkan jaringan</h3><input class="input" id="ssid" name="ssid" readonly required><div id="passWrap"><label>Password WiFi</label><input class="input" id="pass" name="pass" type="password" placeholder="Masukkan password jaringan"></div><button class="btn" id="connectBtn"><i class="spin"></i> Sambungkan WiFi</button></form><div id="result" class="notice" hidden></div></section></main><script>let selectedSecure=true;function esc(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}async function scan(){let b=$('#scanBtn');busy(b,true);$('#list').textContent='Memindai jaringan WiFi...';try{let d=await(await fetch('/api/admin/scan',{cache:'no-store'})).json();$('#list').innerHTML=d.map((x,i)=>`<button type="button" class="wifi-choice" data-i="${i}"><b>${esc(x.ssid||'(Hidden SSID)')}</b><span class="wifi-meta">${x.rssi} dBm • ${x.secure?'Terkunci':'Terbuka'} • Channel ${x.channel}</span></button>`).join('')||'Tidak ada jaringan ditemukan';window.scannedNetworks=d;document.querySelectorAll('.wifi-choice').forEach(el=>el.addEventListener('click',()=>chooseNetwork(Number(el.dataset.i))))}catch(e){$('#list').textContent='Gagal memindai WiFi'}finally{busy(b,false)}}function chooseNetwork(i){let n=window.scannedNetworks[i];if(!n)return;selectedSecure=!!n.secure;$('#ssid').value=n.ssid;$('#chosen').textContent='Sambungkan ke '+(n.ssid||'Hidden SSID');$('#connect').classList.remove('hidden');$('#passWrap').classList.toggle('hidden',!selectedSecure);$('#pass').required=selectedSecure;$('#pass').value='';document.querySelectorAll('.wifi-choice').forEach((el,j)=>el.classList.toggle('selected',i===j));$('#connect').scrollIntoView({behavior:'smooth',block:'nearest'})}$('#connect').onsubmit=async e=>{e.preventDefault();let b=$('#connectBtn');busy(b,true);try{let data={ssid:$('#ssid').value,pass:selectedSecure?$('#pass').value:''};let d=await post('/api/admin/connect',data);msg('#result',d.message,d.ok)}catch(x){msg('#result','Gagal menghubungi perangkat')}finally{busy(b,false)}}</script></body></html>)HSP";
 
 static const char SETTINGS_HTML[] PROGMEM = R"HSP(<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pengaturan AP</title>)HSP";
 static const char SETTINGS_BODY[] PROGMEM = R"HSP(</head><body><main class="wrap"><a class="btn secondary" href="/admin">← Admin</a><section class="card"><h2>Pengaturan Access Point</h2><form id="ap"><label>Nama WiFi AP</label><input class="input" name="ssid" maxlength="32" placeholder="Nama hotspot baru" required><label>Password WiFi (kosong = open, minimal 8 karakter)</label><input class="input" name="pass" type="password" maxlength="63" placeholder="Password hotspot"><button class="btn">Simpan pengaturan WiFi</button></form><div id="apResult" class="notice" hidden></div></section><section class="card"><h2>Ubah kode admin</h2><p class="muted">Kode baru digunakan untuk login admin berikutnya. Minimal 6 dan maksimal 32 karakter. Huruf kecil semua.</p><form id="adminSettings"><label>Kode admin baru</label><input class="input" name="adminCode" type="text" minlength="6" maxlength="32" placeholder="Masukkan kode admin baru (huruf kecil)" required><button class="btn">Simpan kode admin</button></form><div id="adminResult" class="notice" hidden></div></section></main><script>$('#ap').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/ap',Object.fromEntries(new FormData(e.target)));msg('#apResult',d.message,d.ok)}catch(x){msg('#apResult','Gagal menyimpan pengaturan')}};$('#adminSettings').onsubmit=async e=>{e.preventDefault();try{let d=await post('/api/admin/settings',Object.fromEntries(new FormData(e.target)));msg('#adminResult',d.message,d.ok);if(d.ok)e.target.reset()}catch(x){msg('#adminResult','Gagal menyimpan kode admin')}}</script></body></html>)HSP";
@@ -139,7 +136,6 @@ public:
   bool staHasInternet() const { return hasInternet; }
   bool naptEnabled() const { return natActive; }
   void onStationGotIp();
-  String scanJson();
   void syncClock();
   bool enableNapt();
   bool disableNapt();
@@ -159,6 +155,8 @@ private:
 
 class HybridDns {
 public:
+  typedef std::function<bool(uint32_t)> IpAllowedFn;
+
   void begin(IPAddress apIp, const char* upstream1, const char* upstream2) {
     captiveIp = apIp;
     up1 = ipaddr_addr(upstream1);
@@ -186,11 +184,7 @@ public:
     fcntl(upSock, F_SETFL, O_NONBLOCK);
   }
 
-  void setCaptiveMode(bool on) {
-    captive = on;
-    forwardCount = 0;
-  }
-  bool isCaptive() const { return captive; }
+  void setAllowedCallback(IpAllowedFn fn) { isAllowed = fn; }
 
   void poll() {
     if (downSock < 0 || upSock < 0) return;
@@ -199,9 +193,20 @@ public:
     socklen_t clen = sizeof(client);
     int n = recvfrom(downSock, buf, sizeof(buf), 0, (struct sockaddr*)&client, &clen);
     if (n > 0) {
-      lastClient = client;
-      lastClen = clen;
-      if (captive) {
+      uint32_t clientIp = client.sin_addr.s_addr;
+      bool allowed = isAllowed ? isAllowed(clientIp) : false;
+
+      if (allowed) {
+        struct sockaddr_in up = {};
+        up.sin_family = AF_INET;
+        up.sin_port = htons(53);
+        up.sin_addr.s_addr = up1;
+        sendto(upSock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
+        up.sin_addr.s_addr = up2;
+        sendto(upSock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
+        lastClient = client;
+        lastClen = clen;
+      } else {
         if (n >= 12) {
           uint16_t qtype = (buf[n-4] << 8) | buf[n-3];
           if (qtype == 1) {
@@ -211,23 +216,12 @@ public:
             }
           }
         }
-      } else {
-        struct sockaddr_in up = {};
-        up.sin_family = AF_INET;
-        up.sin_port = htons(53);
-        up.sin_addr.s_addr = up1;
-        sendto(upSock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
-        up.sin_addr.s_addr = up2;
-        sendto(upSock, buf, n, 0, (struct sockaddr*)&up, sizeof(up));
-        forwardCount++;
       }
     }
 
-    if (!captive) {
-      int r = recvfrom(upSock, respBuf, sizeof(respBuf), 0, NULL, NULL);
-      if (r > 0) {
-        sendto(downSock, respBuf, r, 0, (struct sockaddr*)&lastClient, lastClen);
-      }
+    int r = recvfrom(upSock, respBuf, sizeof(respBuf), 0, NULL, NULL);
+    if (r > 0) {
+      sendto(downSock, respBuf, r, 0, (struct sockaddr*)&lastClient, lastClen);
     }
   }
 
@@ -236,11 +230,10 @@ private:
   int upSock = -1;
   IPAddress captiveIp;
   uint32_t up1 = 0, up2 = 0;
-  bool captive = true;
   uint8_t respBuf[512];
-  uint32_t forwardCount = 0;
   struct sockaddr_in lastClient = {};
   socklen_t lastClen = 0;
+  IpAllowedFn isAllowed;
 
   int buildCaptiveResponse(const uint8_t* query, int qlen, uint8_t* out) {
     if (qlen < 12 + 5) return 0;
@@ -627,28 +620,6 @@ void WifiManager::syncClock() {
   configTzTime(TZ_INFO, NTP_SERVER_1, NTP_SERVER_2);
 }
 
-String WifiManager::scanJson() {
-  WiFi.scanDelete();
-  int count = WiFi.scanNetworks(false, true, false, 300);
-  DynamicJsonDocument doc(8192);
-  JsonArray arr = doc.to<JsonArray>();
-  if (count > 0) {
-    for (int i=0; i<count && i<30; i++) {
-      String ssid = WiFi.SSID(i);
-      if (ssid.length() == 0) continue;
-      JsonObject o = arr.createNestedObject();
-      o["ssid"] = ssid;
-      o["rssi"] = WiFi.RSSI(i);
-      o["secure"] = WiFi.encryptionType(i) != WIFI_AUTH_OPEN;
-      o["channel"] = WiFi.channel(i);
-    }
-  }
-  WiFi.scanDelete();
-  String out;
-  serializeJson(doc, out);
-  return out;
-}
-
 AsyncWebServer server(80);
 DNSServer dnsServer;
 HybridDns hybridDns;
@@ -707,12 +678,12 @@ struct PortalSession {
 };
 std::vector<PortalSession> portalSessions;
 
-String clientMac(AsyncWebServerRequest *r) {
+String clientKey(AsyncWebServerRequest *r) {
   return r->client()->remoteIP().toString();
 }
 
 bool portalSessionActive(AsyncWebServerRequest *r, bool touch = true) {
-  const String key = clientMac(r);
+  const String key = clientKey(r);
   const uint32_t now = millis();
 
   for (auto it = portalSessions.begin(); it != portalSessions.end();) {
@@ -739,7 +710,7 @@ bool portalSessionActive(AsyncWebServerRequest *r, bool touch = true) {
 }
 
 void rememberPortalSession(AsyncWebServerRequest *r, const String &code) {
-  const String key = clientMac(r);
+  const String key = clientKey(r);
   const String ip = r->client()->remoteIP().toString();
   const uint32_t now = millis();
   uint64_t expires = 0;
@@ -777,6 +748,17 @@ void purgeSessionsByVoucher(const String &code) {
       ++it;
     }
   }
+}
+
+bool isIpAllowed(uint32_t ip) {
+  String ipStr = IPAddress(ip).toString();
+  for (const auto &s : portalSessions) {
+    if (s.ip == ipStr) {
+      uint64_t exp = 0;
+      if (vouchers.isActiveCode(s.voucherCode, exp)) return true;
+    }
+  }
+  return false;
 }
 
 String page(const char *head, const char *body) {
@@ -850,7 +832,7 @@ void setupRoutes() {
   server.on("/canonical.html", HTTP_GET, connectivityCheck);
 
   server.on("/api/session", HTTP_GET, [](AsyncWebServerRequest *r) {
-    const String key = clientMac(r);
+    const String key = clientKey(r);
     bool active = portalSessionActive(r);
     uint64_t remaining = 0;
     if (active) {
@@ -1009,30 +991,6 @@ void setupRoutes() {
     r->send(200,"application/json",ok?"{\"ok\":true,\"message\":\"Dihapus dan sesi terputus\"}":"{\"ok\":false,\"message\":\"Tidak dapat menghapus\"}");
   });
 
-  server.on("/repeater", HTTP_GET, [](AsyncWebServerRequest *r){
-    if(!adminOk(r)) return;
-    r->send(200,"text/html; charset=utf-8",page(REPEATER_HTML,REPEATER_BODY));
-  });
-
-  server.on("/api/admin/scan", HTTP_GET, [](AsyncWebServerRequest *r){
-    if(!adminOk(r)) return;
-    String out = wifiManager.scanJson();
-    AsyncWebServerResponse *res = r->beginResponse(200, "application/json", out);
-    res->addHeader("Cache-Control", "no-store");
-    res->addHeader("Connection", "close");
-    r->send(res);
-  });
-
-  server.on("/api/admin/connect", HTTP_POST, [](AsyncWebServerRequest *r){
-    if(!adminOk(r)) return;
-    String s = r->hasParam("ssid",true) ? r->getParam("ssid",true)->value() : "";
-    String p = r->hasParam("pass",true) ? r->getParam("pass",true)->value() : "";
-    bool ok = wifiManager.connectStation(s,p);
-    r->send(200,"application/json",ok
-      ?"{\"ok\":true,\"message\":\"Kredensial disimpan, ESP32 sedang menghubungkan STA.\"}"
-      :"{\"ok\":false,\"message\":\"SSID tidak valid\"}");
-  });
-
   server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *r){
     if(!adminOk(r)) return;
     r->send(200,"text/html; charset=utf-8",page(SETTINGS_HTML,SETTINGS_BODY));
@@ -1140,7 +1098,7 @@ void setup() {
   wifiManager.connectSaved();
 
   hybridDns.begin(AP_IP, UPSTREAM_DNS_1, UPSTREAM_DNS_2);
-  hybridDns.setCaptiveMode(true);
+  hybridDns.setAllowedCallback(isIpAllowed);
 
   setupRoutes();
 }
@@ -1156,7 +1114,6 @@ void loop() {
     purgePortalSessions();
     wifiManager.updateInternetStatus();
 
-    bool anyUsedVoucher = vouchers.hasAnyUsed();
     bool staOnline = wifiManager.staConnected();
 
     if (staOnline && !wifiManager.naptEnabled()) {
@@ -1166,17 +1123,7 @@ void loop() {
       wifiManager.disableNapt();
     }
 
-    if (anyUsedVoucher && staOnline) {
-      wifiManager.setDhcpDns(true);
-      if (hybridDns.isCaptive()) {
-        hybridDns.setCaptiveMode(false);
-      }
-    } else {
-      wifiManager.setDhcpDns(false);
-      if (!hybridDns.isCaptive()) {
-        hybridDns.setCaptiveMode(true);
-      }
-    }
+    wifiManager.setDhcpDns(false);
   }
 
   if (nowEpochGlobal() == 0 && wifiManager.staConnected()) {
