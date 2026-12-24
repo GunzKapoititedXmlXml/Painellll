@@ -16,20 +16,19 @@ on:
           - esp8266
 
 jobs:
-  prepare:
+  build:
     runs-on: ubuntu-latest
-    outputs:
-      sketch_dir: ${{ steps.source.outputs.sketch_dir }}
-      sketch_basename: ${{ steps.source.outputs.sketch_basename }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Detect sketch and prepare folder
+      - name: Prepare sketch folder
         id: source
         shell: bash
         run: |
           set -euo pipefail
+
           echo "=== Repo tree ==="
           find . -maxdepth 3 -type f -not -path './.git/*' | sort || true
 
@@ -66,62 +65,25 @@ jobs:
             mv ./data "${SKETCH_DIR}/data"
           fi
 
-          echo "sketch_dir=${SKETCH_DIR}" >> "$GITHUB_OUTPUT"
-          echo "sketch_basename=${SKETCH_BASENAME}" >> "$GITHUB_OUTPUT"
+          echo "=== Final sketch directory ==="
+          ls -la "${SKETCH_DIR}"
 
-  build:
-    needs: prepare
-    runs-on: ubuntu-latest
+          echo "SKETCH_DIR=${SKETCH_DIR}" >> "$GITHUB_ENV"
+          echo "SKETCH_BASENAME=${SKETCH_BASENAME}" >> "$GITHUB_ENV"
 
-    env:
-      BOARD: ${{ github.event.inputs.board || 'esp32c3' }}
-      SKETCH_DIR: ${{ needs.prepare.outputs.sketch_dir }}
-      SKETCH_BASENAME: ${{ needs.prepare.outputs.sketch_basename }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Debug board
-        shell: bash
-        run: |
-          echo ">>> input board  = '${{ github.event.inputs.board }}'"
-          echo ">>> env.BOARD    = '${BOARD}'"
-          echo ">>> event_name   = '${{ github.event_name }}'"
-
-      - name: Re-prepare sketch folder
+      - name: Resolve board & FQBN
         shell: bash
         run: |
           set -euo pipefail
-          SKETCH_DIR_LOCAL="./${SKETCH_BASENAME}"
-          mkdir -p "${SKETCH_DIR_LOCAL}"
 
-          shopt -s nullglob
-          for f in *.ino *.h *.hpp *.cpp *.c; do
-            [ -f "$f" ] || continue
-            mv "$f" "${SKETCH_DIR_LOCAL}/"
-          done
-          shopt -u nullglob
-
-          if [ -d "./data" ]; then
-            mv ./data "${SKETCH_DIR_LOCAL}/data"
+          # Ambil input; kalau push/PR, fallback ke esp32c3
+          BOARD="${{ github.event.inputs.board }}"
+          if [ -z "${BOARD}" ]; then
+            BOARD="esp32c3"
           fi
 
-          ls -la "${SKETCH_DIR_LOCAL}"
+          echo ">>> BOARD = ${BOARD}"
 
-      - name: Validate board
-        shell: bash
-        run: |
-          set -euo pipefail
-          case "${BOARD}" in
-            esp32c3|esp8266) echo "OK: board = ${BOARD}" ;;
-            *) echo "ERROR: board tidak valid: '${BOARD}'"; exit 1 ;;
-          esac
-
-      - name: Set FQBN based on board
-        shell: bash
-        run: |
-          set -euo pipefail
           case "${BOARD}" in
             esp8266)
               FQBN="esp8266:esp8266:nodemcuv2:xtal=80,vt=flash,exception=disabled,eesz=4M,ip=lm2f,dbg=Disabled,lvl=None____,wipe=none,baud=115200"
@@ -130,62 +92,67 @@ jobs:
               FQBN="esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio,PartitionScheme=default"
               ;;
             *)
-              echo "ERROR: board tidak dikenal: ${BOARD}"
+              echo "ERROR: board tidak valid: ${BOARD}"
               exit 1
               ;;
           esac
-          echo ">>> BOARD=${BOARD}"
-          echo ">>> FQBN=${FQBN}"
+
+          echo ">>> FQBN = ${FQBN}"
+          echo "BOARD=${BOARD}" >> "$GITHUB_ENV"
           echo "FQBN=${FQBN}" >> "$GITHUB_ENV"
 
       - name: Setup Arduino CLI
         uses: arduino/setup-arduino-cli@v2
 
-      - name: Cache Arduino cores & libraries
+      - name: Cache Arduino
         uses: actions/cache@v4
         with:
           path: |
             ~/.arduino15
             ~/Arduino/libraries
-          key: arduino-${{ env.BOARD }}-${{ hashFiles(format('{0}/**', env.SKETCH_DIR), '.target') }}
+          key: arduino-${{ env.BOARD }}-${{ hashFiles('**/*.ino', '**/*.h', '**/*.cpp') }}
           restore-keys: |
             arduino-${{ env.BOARD }}-
 
-      - name: Install ESP32 core
-        if: env.BOARD == 'esp32c3'
+      - name: Install core (ESP32-C3 atau ESP8266)
         shell: bash
         run: |
           set -euo pipefail
+
           arduino-cli config init --overwrite
           arduino-cli config set library.enable_unsafe_install true
-          arduino-cli core update-index
-          if ! arduino-cli core list | grep -q '^esp32:esp32'; then
-            arduino-cli core install esp32:esp32
+
+          if [ "${BOARD}" = "esp8266" ]; then
+            echo ">>> Installing ESP8266 core..."
+            arduino-cli config add board_manager.additional_urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+            arduino-cli core update-index
+            if ! arduino-cli core list | grep -q '^esp8266:esp8266'; then
+              arduino-cli core install esp8266:esp8266
+            fi
+          elif [ "${BOARD}" = "esp32c3" ]; then
+            echo ">>> Installing ESP32 core..."
+            arduino-cli core update-index
+            if ! arduino-cli core list | grep -q '^esp32:esp32'; then
+              arduino-cli core install esp32:esp32
+            fi
+          else
+            echo "ERROR: board tidak dikenal: ${BOARD}"
+            exit 1
           fi
+
           arduino-cli core list
 
-      - name: Install ESP8266 core
-        if: env.BOARD == 'esp8266'
+      - name: Install required libraries
         shell: bash
         run: |
           set -euo pipefail
-          arduino-cli config init --overwrite
-          arduino-cli config set library.enable_unsafe_install true
-          arduino-cli config add board_manager.additional_urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
-          arduino-cli core update-index
-          if ! arduino-cli core list | grep -q '^esp8266:esp8266'; then
-            arduino-cli core install esp8266:esp8266
-          fi
-          arduino-cli core list
 
-      - name: Detect required libraries
-        shell: bash
-        run: |
-          set -euo pipefail
+          # Deteksi include
           grep -rhoE '^\s*#\s*include\s*[<"][^>"]+[>"]' "${SKETCH_DIR}" \
             --include='*.ino' --include='*.h' --include='*.hpp' --include='*.cpp' --include='*.c' \
             | sed -E 's/^\s*#\s*include\s*[<"]([^>"]+)[>"]/\1/' \
             | sort -u > /tmp/all_includes.txt
+
           cat /tmp/all_includes.txt
 
           find "${SKETCH_DIR}" -maxdepth 1 -type f \( -name '*.h' -o -name '*.hpp' \) \
@@ -198,91 +165,70 @@ jobs:
             RAW_LIBS="$(echo "${RAW_LIBS}" | grep -vFf /tmp/local_headers.txt || true)"
           fi
 
-          : > /tmp/libs_to_install.txt
+          : > /tmp/libs.txt
           while IFS= read -r hdr; do
             [ -z "$hdr" ] && continue
             base="$(basename "$hdr")"; base="${base%.h}"; base="${base%.hpp}"
             case "$base" in
-              Adafruit_GFX)                echo "REG:Adafruit GFX Library" ;;
-              Adafruit_SSD1306)            echo "REG:Adafruit SSD1306" ;;
+              Adafruit_GFX)        echo "REG:Adafruit GFX Library" ;;
+              Adafruit_SSD1306)    echo "REG:Adafruit SSD1306" ;;
               Adafruit_ST7735|Adafruit_ST7789|Adafruit_ST7796)
-                                            echo "REG:Adafruit ST7735 and ST7789 Library" ;;
-              Adafruit_NeoPixel)           echo "REG:Adafruit NeoPixel" ;;
-              Adafruit_ILI9341)            echo "REG:Adafruit ILI9341" ;;
+                                    echo "REG:Adafruit ST7735 and ST7789 Library" ;;
+              Adafruit_NeoPixel)   echo "REG:Adafruit NeoPixel" ;;
+              Adafruit_ILI9341)    echo "REG:Adafruit ILI9341" ;;
               Adafruit_BMP280|Adafruit_BME280)
-                                            echo "REG:Adafruit BMP280 Library" ;;
-              Adafruit_Sensor)             echo "REG:Adafruit Unified Sensor" ;;
-              DHT|DHT_U)                   echo "REG:DHT sensor library" ;;
-              TinyGPS++|TinyGPS)           echo "REG:TinyGPSPlus" ;;
-              U8g2lib|U8x8lib)             echo "REG:U8g2" ;;
-              LiquidCrystal_I2C)           echo "REG:LiquidCrystal I2C" ;;
-              PubSubClient)                echo "REG:PubSubClient" ;;
+                                    echo "REG:Adafruit BMP280 Library" ;;
+              Adafruit_Sensor)     echo "REG:Adafruit Unified Sensor" ;;
+              DHT|DHT_U)           echo "REG:DHT sensor library" ;;
+              TinyGPS++|TinyGPS)   echo "REG:TinyGPSPlus" ;;
+              U8g2lib|U8x8lib)     echo "REG:U8g2" ;;
+              LiquidCrystal_I2C)   echo "REG:LiquidCrystal I2C" ;;
+              PubSubClient)        echo "REG:PubSubClient" ;;
               IRremoteESP8266|IRremoteESP32|IRremote)
-                                            echo "REG:IRremoteESP8266" ;;
+                                    echo "REG:IRremoteESP8266" ;;
               ESPAsyncWebServer|AsyncWebServer)
-                                            echo "GIT:https://github.com/ESP32Async/ESPAsyncWebServer.git" ;;
-              AsyncTCP)                    echo "GIT:https://github.com/ESP32Async/AsyncTCP.git" ;;
-              ESPAsyncTCP)                 echo "GIT:https://github.com/me-no-dev/ESPAsyncTCP.git" ;;
-              ArduinoJson)                 echo "REG:ArduinoJson@6.21.5" ;;
-              OneWire)                     echo "REG:OneWire" ;;
-              DallasTemperature)           echo "REG:DallasTemperature" ;;
-              FastLED)                     echo "REG:FastLED" ;;
-              TM1637)                      echo "REG:TM1637" ;;
+                                    echo "GIT:https://github.com/ESP32Async/ESPAsyncWebServer.git" ;;
+              AsyncTCP)            echo "GIT:https://github.com/ESP32Async/AsyncTCP.git" ;;
+              ESPAsyncTCP)         echo "GIT:https://github.com/me-no-dev/ESPAsyncTCP.git" ;;
+              ArduinoJson)         echo "REG:ArduinoJson@6.21.5" ;;
+              OneWire)             echo "REG:OneWire" ;;
+              DallasTemperature)   echo "REG:DallasTemperature" ;;
+              FastLED)             echo "REG:FastLED" ;;
+              TM1637)              echo "REG:TM1637" ;;
               BlynkSimpleEsp8266|BlynkSimpleEsp32)
-                                            echo "REG:Blynk" ;;
+                                    echo "REG:Blynk" ;;
               FirebaseESP8266|FirebaseESP32)
-                                            echo "REG:Firebase ESP Client" ;;
-              HttpClient)                  echo "REG:HttpClient" ;;
-              WiFiManager)                 echo "REG:WiFiManager" ;;
-              NTPClient)                   echo "REG:NTPClient" ;;
-              TimeLib|Time)                echo "REG:Time@1.6.1" ;;
-              RTClib)                      echo "REG:RTClib" ;;
-              *)
-                if arduino-cli lib list 2>/dev/null | grep -qiE "\b${base}\b"; then
-                  echo ">>> skip: ${base}"
-                else
-                  echo "REG:$base" >> /tmp/libs_to_install.txt
-                fi
-                ;;
-            esac >> /tmp/libs_to_install.txt
+                                    echo "REG:Firebase ESP Client" ;;
+              HttpClient)          echo "REG:HttpClient" ;;
+              WiFiManager)         echo "REG:WiFiManager" ;;
+              NTPClient)           echo "REG:NTPClient" ;;
+              TimeLib|Time)        echo "REG:Time@1.6.1" ;;
+              RTClib)              echo "REG:RTClib" ;;
+              *) echo "REG:$base" ;;
+            esac >> /tmp/libs.txt
           done <<< "${RAW_LIBS}"
 
-          sort -u -o /tmp/libs_to_install.txt /tmp/libs_to_install.txt
-          cat /tmp/libs_to_install.txt || true
+          sort -u -o /tmp/libs.txt /tmp/libs.txt
 
-      - name: Clean old conflicting libraries
-        shell: bash
-        run: |
-          set -euo pipefail
-          rm -rf ~/Arduino/libraries/ESPAsyncWebServer \
-                 ~/Arduino/libraries/AsyncTCP \
-                 ~/Arduino/libraries/ESPAsyncTCP \
-                 ~/Arduino/libraries/ArduinoJson
+          echo "=== Libraries ==="
+          cat /tmp/libs.txt || true
 
-      - name: Install required libraries
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ ! -s /tmp/libs_to_install.txt ]; then
-            echo "No external libraries detected."
-            exit 0
-          fi
           FAILED=0
           while IFS= read -r lib; do
             [ -z "$lib" ] && continue
             if [[ "$lib" == GIT:* ]]; then
-              url="${lib#GIT:}"
-              arduino-cli lib install --git-url "${url}" || { echo "WARN: git fail ${url}"; FAILED=1; }
+              arduino-cli lib install --git-url "${lib#GIT:}" || { echo "WARN git fail: ${lib}"; FAILED=1; }
             elif [[ "$lib" == REG:* ]]; then
-              name="${lib#REG:}"
-              arduino-cli lib install "${name}" || { echo "WARN: reg fail ${name}"; FAILED=1; }
+              arduino-cli lib install "${lib#REG:}" || { echo "WARN reg fail: ${lib}"; FAILED=1; }
             else
-              arduino-cli lib install "${lib}" || { echo "WARN: reg fail ${lib}"; FAILED=1; }
+              arduino-cli lib install "${lib}" || { echo "WARN fail: ${lib}"; FAILED=1; }
             fi
-          done < /tmp/libs_to_install.txt
+          done < /tmp/libs.txt
+
           arduino-cli lib list
+
           if [ "${FAILED}" -ne 0 ]; then
-            echo "ERROR: library install gagal!"
+            echo "ERROR: ada library gagal install"
             exit 1
           fi
 
@@ -295,8 +241,9 @@ jobs:
           OUT_FINAL="./build"
           mkdir -p "${OUT_RAW}" "${OUT_FINAL}"
 
-          echo "=== Compiling for ${BOARD} ==="
-          echo ">>> FQBN=${FQBN}"
+          echo "=== Compiling for BOARD=${BOARD} ==="
+          echo "=== FQBN=${FQBN} ==="
+
           arduino-cli compile \
             --fqbn "${FQBN}" \
             --warnings default \
@@ -350,8 +297,6 @@ jobs:
             )
             if [ -n "${BOOT_APP0}" ] && [ -f "${BOOT_APP0}" ]; then
               MERGE_ARGS+=( 0xe000 "${BOOT_APP0}" )
-            else
-              echo "WARNING: boot_app0.bin tidak ditemukan"
             fi
             MERGE_ARGS+=( 0x10000 "${APP}" )
 
@@ -366,7 +311,7 @@ jobs:
           echo "=== FINAL ARTIFACT ==="
           ls -la "${FINAL_BIN}"
 
-      - name: Upload firmware artifact (SINGLE .bin)
+      - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
           name: firmware-${{ env.BOARD }}
