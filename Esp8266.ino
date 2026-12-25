@@ -1,6 +1,7 @@
 #include <ESP8266WiFi.h>
 #include <lwip/napt.h>
 #include <lwip/dns.h>
+#include <lwip/lwip_napt.h>
 
 #include <Wire.h>
 #include <Adafruit_GFX.h>
@@ -18,8 +19,14 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
 
 #define STATUS_LED LED_BUILTIN
 
-#define NAPT 1000
-#define NAPT_PORT 10
+#define NAPT 1024
+#define NAPT_PORT 128
+
+#define AP_IP       IPAddress(192, 168, 4, 1)
+#define AP_GW       IPAddress(192, 168, 4, 1)
+#define AP_MASK     IPAddress(255, 255, 255, 0)
+#define DHCP_START  IPAddress(192, 168, 4, 10)
+#define DHCP_END    IPAddress(192, 168, 4, 200)
 
 bool apStarted = false;
 bool naptEnabled = false;
@@ -98,48 +105,49 @@ void setup() {
 
   IPAddress dns1 = WiFi.dnsIP(0);
   IPAddress dns2 = WiFi.dnsIP(1);
-  if (dns1 == IPAddress(0, 0, 0, 0)) dns1 = IPAddress(8, 8, 8, 8);
-  if (dns2 == IPAddress(0, 0, 0, 0)) dns2 = IPAddress(1, 1, 1, 1);
+  if (dns1 == IPAddress(0,0,0,0)) dns1 = IPAddress(1, 1, 1, 1);
+  if (dns2 == IPAddress(0,0,0,0)) dns2 = IPAddress(8, 8, 8, 8);
 
-  WiFi.softAPConfig(
-    IPAddress(172, 217, 28, 254),
-    IPAddress(172, 217, 28, 254),
-    IPAddress(255, 255, 255, 0)
-  );
+  int staCh = WiFi.channel();
+  int apChannel = (staCh == 1) ? 11 : (staCh == 11) ? 6 : 1;
 
-  auto& server = WiFi.softAPDhcpServer();
-  server.setDns(dns1);
+  WiFi.softAPConfig(AP_IP, AP_GW, AP_MASK);
 
-  if (WiFi.softAP(AP_NAME, AP_PASS, 1)) {
+  if (WiFi.softAP(AP_NAME, AP_PASS, apChannel)) {
     apStarted = true;
   } else {
     apStarted = false;
   }
 
-  WiFi.setOutputPower(20.5);
-  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  auto& server = WiFi.softAPDhcpServer();
+  server.setRange(DHCP_START, DHCP_END);
+  server.setGateway(AP_GW);
+  server.setDns(dns1);
 
   int rc = ip_napt_init(NAPT, NAPT_PORT);
   if (rc == 0) {
-    ip_napt_enable_no(SOFTAP_IF, 1);
-    naptEnabled = true;
+    int rc2 = ip_napt_enable_no(SOFTAP_IF, 1);
+    naptEnabled = (rc2 == 0);
   } else {
     naptEnabled = false;
   }
+
+  WiFi.setOutputPower(20.5);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+
+  tcp_nagle_disable_all();
+  tcp_tmr();
 }
 
 void updateUI() {
   display.clearDisplay();
   display.drawRect(0, 0, 128, 64, WHITE);
-  static bool isInverted = false;
 
   if (WiFi.status() != WL_CONNECTED) {
     display.setCursor(15, 25);
     display.print("Connection Lost!");
     display.setCursor(15, 40);
     display.print("Reconnecting...");
-    isInverted = !isInverted;
-    display.invertDisplay(isInverted);
   } else {
     display.invertDisplay(false);
 
@@ -172,15 +180,15 @@ void updateUI() {
 
 void loop() {
   if (digitalRead(0) == LOW) {
-    display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
     display.clearDisplay();
     display.setCursor(20, 20);
     display.print("Resetting...");
     display.display();
     delay(500);
+    ESP.restart();
   }
 
-  if (WiFi.status() != WL_CONNECTED && millis() - lastReconnectAttempt > 5000) {
+  if (WiFi.status() != WL_CONNECTED && millis() - lastReconnectAttempt > 15000) {
     lastReconnectAttempt = millis();
     WiFi.disconnect();
     WiFi.begin(STASSID, STAPSK);
